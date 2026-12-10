@@ -1,0 +1,5 @@
+node_modules/
+.env
+# Real books stay on the NAS, never in this public repository.
+library/
+*.log

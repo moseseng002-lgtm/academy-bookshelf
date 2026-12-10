@@ -1,0 +1,19 @@
+{
+  "title": "My Day",
+  "subtitle": "Sample book",
+  "shelf": "Samples",
+  "level": "Try me",
+  "pdf": "book.pdf",
+  "spread": true,
+  "hotspots": [
+    { "page": 2, "x": 49, "y": 15.8, "type": "audio", "file": "audio/track-01.mp3", "label": "1.01", "title": "Words for my day" },
+    { "page": 3, "x": 30, "y": 15.8, "type": "audio", "file": "audio/track-01.mp3", "label": "1.02", "title": "Mina's Saturday" },
+    { "page": 4, "x": 50, "y": 30.6, "type": "video", "file": "video/sample.mp4", "title": "My Day video" }
+  ],
+  "answers": [
+    { "page": 3, "x": 48, "y": 41.6, "text": "at eight o'clock", "size": 2.6 },
+    { "page": 3, "x": 50.5, "y": 47.1, "text": "pancakes", "size": 2.6 },
+    { "page": 3, "x": 46.5, "y": 52.6, "text": "in the park", "size": 2.6 },
+    { "page": 3, "x": 44.2, "y": 58.1, "text": "a book about space", "size": 2.6 }
+  ]
+}

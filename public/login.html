@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="login-page">
+  <form class="login-card" id="form">
+    <div class="logo" id="logo"></div>
+    <h1 id="site">Academy Bookshelf</h1>
+    <p>Enter the class password to open the books.</p>
+    <input type="password" id="password" placeholder="Password" autocomplete="current-password" autofocus required>
+    <button class="btn" type="submit">Open bookshelf</button>
+    <div class="error" id="error"></div>
+  </form>
+  <script src="/js/common.js"></script>
+  <script>
+    document.getElementById('logo').innerHTML = icon('book');
+    fetch('/api/me').then((r) => r.json()).then((me) => {
+      document.getElementById('site').textContent = me.siteName;
+      document.title = 'Log in - ' + me.siteName;
+    });
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const error = document.getElementById('error');
+      error.textContent = '';
+      try {
+        await api('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: document.getElementById('password').value }),
+        });
+        const next = new URLSearchParams(location.search).get('next');
+        location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+      } catch (err) {
+        error.textContent = err.message;
+      }
+    });
+  </script>
+</body>
+</html>

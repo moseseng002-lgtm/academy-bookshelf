@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Reader</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div class="reader" id="reader">
+    <header class="reader-top">
+      <a class="icon-btn" href="/" id="home" title="Back to the bookshelf"></a>
+      <div class="title" id="title">Loading...</div>
+      <div class="page-box">
+        <button class="icon-btn" id="prevTop" title="Previous page"></button>
+        <input id="pageInput" inputmode="numeric" aria-label="Page number">
+        <span id="pageCount"></span>
+        <button class="icon-btn" id="nextTop" title="Next page"></button>
+      </div>
+    </header>
+
+    <div class="stage-wrap" id="stageWrap">
+      <div class="stage" id="stage"><div class="spread" id="spread"></div></div>
+      <button class="page-turn prev" id="prev" title="Previous page"></button>
+      <button class="page-turn next" id="next" title="Next page"></button>
+      <div class="loading" id="loading">Opening book...</div>
+
+      <div class="spotlight hidden" id="spotlight"></div>
+      <div class="cover-shade hidden" id="shade"><button class="handle" id="shadeHandle">Drag</button></div>
+      <div class="overlay-close hidden" id="overlayTools">
+        <button class="btn secondary" id="spotSmaller" style="background:#fff">Smaller</button>
+        <button class="btn secondary" id="spotBigger" style="background:#fff">Bigger</button>
+        <button class="btn" id="overlayClose">Close</button>
+      </div>
+
+      <div class="player hidden" id="player">
+        <div class="ptitle"><span id="playerTitle"></span><button class="icon-btn" id="playerClose" title="Close"></button></div>
+        <button class="play" id="playBtn" title="Play / pause"></button>
+        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position">
+        <span class="time" id="time">0:00</span>
+        <div class="row">
+          <button class="chip" id="back5">Back 5s</button>
+          <button class="chip" data-rate="0.75">Slow</button>
+          <button class="chip active" data-rate="1">Normal</button>
+          <button class="chip" data-rate="1.25">Fast</button>
+          <button class="chip" id="loopBtn">Repeat</button>
+        </div>
+        <audio id="audio" preload="metadata"></audio>
+      </div>
+
+      <div class="modal hidden" id="videoModal">
+        <video id="video" controls playsinline></video>
+        <button class="icon-btn" id="videoClose" title="Close"></button>
+      </div>
+
+      <div class="toast hidden" id="toast"></div>
+    </div>
+
+    <nav class="toolbar" id="toolbar"></nav>
+  </div>
+  <script src="/js/common.js"></script>
+  <script type="module" src="/js/reader.js"></script>
+</body>
+</html>

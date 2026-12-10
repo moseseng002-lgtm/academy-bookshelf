@@ -1,0 +1,20 @@
+# Academy Bookshelf - settings for Synology Container Manager (Project).
+# Change the lines marked "CHANGE ME", then build the project. See README.md.
+services:
+  bookshelf:
+    image: ghcr.io/moseseng002-lgtm/academy-bookshelf:latest
+    container_name: academy-bookshelf
+    restart: unless-stopped
+    # Lets the app read the book folder whatever its NAS permissions are.
+    # The folder is connected read-only (":ro" below), so the app can never change your files.
+    user: "0:0"
+    ports:
+      - "8080:3000"   # open the bookshelf at http://YOUR-NAS-ADDRESS:8080
+    environment:
+      SITE_NAME: "Academy Bookshelf"
+      TEACHER_PASSWORD: "change-this-teacher-password"   # CHANGE ME
+      STUDENT_PASSWORD: ""                                # optional: a second password that hides answers
+      SESSION_SECRET: "change-this-to-any-long-random-text" # CHANGE ME (keeps people logged in after a restart)
+    volumes:
+      # The folder on the NAS that holds your books. "ro" means the app can only read it.
+      - /volume1/bookshelf/library:/library:ro   # CHANGE ME if your folder is somewhere else

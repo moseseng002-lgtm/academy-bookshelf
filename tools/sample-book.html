@@ -1,0 +1,96 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Inter", "DejaVu Sans", sans-serif; color: #1d2a44; }
+.p { width: 210mm; height: 297mm; padding: 18mm 18mm; position: relative; page-break-after: always; overflow: hidden; background: #fffdf8; }
+.p:last-child { page-break-after: auto; }
+h1 { font-size: 40pt; margin: 0; }
+h2 { font-size: 26pt; margin: 0 0 6mm; }
+h3 { font-size: 16pt; margin: 8mm 0 4mm; display: flex; align-items: center; gap: 4mm; }
+.num { display: inline-grid; place-items: center; width: 10mm; height: 10mm; border-radius: 50%; background: #ff6b4a; color: #fff; font-size: 13pt; }
+.unit { color: #1fa39a; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; font-size: 11pt; }
+.cover { background: #1d2a44; color: #fff; display: flex; flex-direction: column; justify-content: flex-end; }
+.cover .blob { position: absolute; border-radius: 50%; }
+.cover small { font-size: 14pt; opacity: .8; }
+.words { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+.word { border: 1mm solid #e2dccf; border-radius: 5mm; padding: 5mm; text-align: center; font-size: 15pt; font-weight: 700; background: #fff; }
+.pic { height: 30mm; border-radius: 4mm; margin-bottom: 3mm; display: grid; place-items: center; }
+.pic i { display: block; }
+.text { font-size: 14pt; line-height: 1.7; background: #fff; border-radius: 5mm; padding: 6mm 8mm; border: 1mm solid #e2dccf; }
+.q { font-size: 14pt; margin: 0 0 7mm; display: flex; gap: 3mm; align-items: baseline; }
+.blank { flex: 1; border-bottom: .6mm solid #9aa0ad; height: 8mm; }
+.box { border: 1mm dashed #9aa0ad; border-radius: 5mm; height: 95mm; display: grid; place-items: center; color: #9aa0ad; font-size: 14pt; }
+.screen { height: 70mm; border-radius: 5mm; background: linear-gradient(135deg,#1d2a44,#1fa39a); display: grid; place-items: center; color: #fff; font-size: 16pt; }
+.foot { position: absolute; bottom: 10mm; left: 18mm; right: 18mm; display: flex; justify-content: space-between; color: #9aa0ad; font-size: 10pt; }
+.note { font-size: 12.5pt; line-height: 1.6; }
+.note code { background: #f1ede4; padding: .5mm 1.5mm; border-radius: 1mm; }
+</style></head><body>
+
+<section class="p cover">
+  <div class="blob" style="width:140mm;height:140mm;background:#ff6b4a;top:-30mm;right:-40mm"></div>
+  <div class="blob" style="width:80mm;height:80mm;background:#1fa39a;top:70mm;left:-20mm"></div>
+  <div class="blob" style="width:40mm;height:40mm;background:#ffe14d;top:120mm;right:40mm"></div>
+  <small>Academy Bookshelf</small>
+  <h1>My Day</h1>
+  <p style="font-size:18pt;margin:4mm 0 20mm">A sample book to try the bookshelf</p>
+</section>
+
+<section class="p">
+  <div class="unit">Unit 1 · My Day</div>
+  <h2>Words for my day</h2>
+  <h3><span class="num">1</span> Listen and repeat.</h3>
+  <div class="words">
+    <div class="word"><div class="pic" style="background:#fff3c4"><i style="width:18mm;height:18mm;border-radius:50%;background:#ffb300"></i></div>wake up</div>
+    <div class="word"><div class="pic" style="background:#ffe1d9"><i style="width:22mm;height:12mm;border-radius:0 0 12mm 12mm;background:#ff6b4a"></i></div>eat breakfast</div>
+    <div class="word"><div class="pic" style="background:#dff3f1"><i style="width:22mm;height:16mm;border-radius:2mm;background:#1fa39a"></i></div>go to school</div>
+    <div class="word"><div class="pic" style="background:#e5e9f4"><i style="width:16mm;height:20mm;border-radius:1mm;background:#2b3b5e"></i></div>do homework</div>
+    <div class="word"><div class="pic" style="background:#efe6fb"><i style="width:22mm;height:8mm;border-radius:4mm;background:#8e6bd8"></i></div>play outside</div>
+    <div class="word"><div class="pic" style="background:#1d2a44"><i style="width:14mm;height:14mm;border-radius:50%;box-shadow:4mm -2mm 0 0 #ffe14d"></i></div>go to bed</div>
+  </div>
+  <h3><span class="num">2</span> Point and say. What do you do in the morning?</h3>
+  <div class="text">I wake up at seven o'clock. I eat breakfast with my family. Then I go to school.</div>
+  <div class="foot"><span>Unit 1</span><span>2</span></div>
+</section>
+
+<section class="p">
+  <div class="unit">Unit 1 · My Day</div>
+  <h2>Mina's Saturday</h2>
+  <h3><span class="num">3</span> Read.</h3>
+  <div class="text">
+    On Saturday, Mina wakes up at eight o'clock. She eats pancakes for breakfast.
+    In the afternoon, she plays soccer in the park with her brother.
+    In the evening, she reads a book about space. She goes to bed at nine thirty.
+  </div>
+  <h3><span class="num">4</span> Answer the questions.</h3>
+  <p class="q">1. What time does Mina wake up? <span class="blank"></span></p>
+  <p class="q">2. What does she eat for breakfast? <span class="blank"></span></p>
+  <p class="q">3. Where does she play soccer? <span class="blank"></span></p>
+  <p class="q">4. What does she read about? <span class="blank"></span></p>
+  <div class="foot"><span>Unit 1</span><span>3</span></div>
+</section>
+
+<section class="p">
+  <div class="unit">Unit 1 · My Day</div>
+  <h2>Watch and draw</h2>
+  <h3><span class="num">5</span> Watch the video.</h3>
+  <div class="screen">Video</div>
+  <h3><span class="num">6</span> Draw your favourite part of the day.</h3>
+  <div class="box">Draw here</div>
+  <div class="foot"><span>Unit 1</span><span>4</span></div>
+</section>
+
+<section class="p">
+  <h2>For teachers: how this sample works</h2>
+  <div class="note">
+    <p>This book is a folder on the NAS called <code>sample-book</code>. Inside it are:</p>
+    <p><code>book.pdf</code> the pages you see<br>
+       <code>audio/track-01.mp3</code> the sound for the play button on page 2<br>
+       <code>video/sample.mp4</code> the video for the button on page 4<br>
+       <code>book.json</code> a small settings file that says where the buttons and answers go</p>
+    <p>To add play buttons to your own book, open it, choose the <b>Pin</b> tool, tap where the button should go, and copy the line it gives you into <code>book.json</code>.</p>
+    <p>The README file explains every setting step by step.</p>
+  </div>
+  <div class="foot"><span>Academy Bookshelf</span><span>5</span></div>
+</section>
+</body></html>
