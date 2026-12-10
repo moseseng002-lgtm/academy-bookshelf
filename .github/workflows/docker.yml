@@ -42,3 +42,33 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+  # A ready-to-run zip for a Windows PC or a NAS without Container Manager.
+  # Published as the "latest" release: https://github.com/<owner>/<repo>/releases/latest
+  zip:
+    needs: test-and-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/moses'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --omit=optional
+      - name: Make the zip
+        run: |
+          mkdir -p out/academy-bookshelf
+          cp -r server.js package.json package-lock.json public sample-library node_modules \
+                settings.example.json start-bookshelf.bat start-bookshelf.sh README.md out/academy-bookshelf/
+          cd out && zip -qr academy-bookshelf.zip academy-bookshelf
+      - name: Publish as the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/academy-bookshelf.zip \
+            --title "Academy Bookshelf (latest)" \
+            --notes "Download academy-bookshelf.zip to run the bookshelf on a Windows PC or a NAS without Container Manager. See the README." \
+            --target "$GITHUB_SHA"
