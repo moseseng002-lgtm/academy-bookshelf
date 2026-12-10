@@ -1,0 +1,27 @@
+{
+  "name": "academy-bookshelf",
+  "version": "0.1.0",
+  "description": "A digital bookshelf for the academy's smartboards: PDF books with audio, video and classroom tools.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/moseseng002-lgtm/academy-bookshelf.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/moseseng002-lgtm/academy-bookshelf/issues"
+  },
+  "homepage": "https://github.com/moseseng002-lgtm/academy-bookshelf#readme",
+  "dependencies": {
+    "express": "^5.3.0",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}
