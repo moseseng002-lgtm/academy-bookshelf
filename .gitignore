@@ -3,3 +3,4 @@ node_modules/
 # Real books stay on the NAS, never in this public repository.
 library/
 *.log
+settings.json

@@ -37,18 +37,34 @@ web browser. Nothing is put on the internet.
 
 ## 1. Put it on the Synology NAS
 
-You do this once. It takes about 20 minutes. You need a NAS account that is in the **administrators** group.
+You do this once. There are three ways to run the bookshelf. Pick the first one that works for you:
 
-The app runs in **Container Manager**, Synology's tool for running small apps like this one.
-Container Manager only works on some Synology models. Check yours in step 1.
+| Way | What you need | Good to know |
+| --- | --- | --- |
+| **A. Container Manager on the NAS** (below) | A NAS **administrator** account, and a NAS model that offers Container Manager | The easiest to keep running and update. |
+| **B. Node.js on the NAS** ([steps](#option-b-nodejs-on-the-nas)) | A NAS **administrator** account. Works on most models, including ones without Container Manager | A few more steps, but it still runs by itself on the NAS. |
+| **C. A Windows PC at the academy** ([steps](#option-c-a-windows-pc-at-the-academy)) | A Windows PC that stays on during classes. **No NAS administrator needed** | The books still live on the NAS. The PC just shows them to the smartboards. |
 
-### Step 1: Install Container Manager
+**Can't find Container Manager?** There are two usual reasons:
+
+- **Your NAS account is not an administrator.** Only administrators can open **Package Center** and
+  **Control Panel**. If you only see your personal settings, ask the person who set up the NAS to use way A or B
+  with you, or to make your account an administrator. Otherwise, use way C, which needs no administrator.
+- **Your NAS model does not offer Container Manager.** Older and budget models (many "j" models, for example) don't.
+  An administrator can see the model under **Control Panel > Info Center**. It is also printed on a sticker on the NAS.
+  Use way B or C.
+
+### Option A: Container Manager
+
+It takes about 20 minutes and needs a NAS account in the **administrators** group.
+
+#### Step 1: Install Container Manager
 
 1. Log in to the NAS in your web browser (DSM).
 2. Open **Package Center**, search for **Container Manager**, and click **Install**.
-   If you cannot find it, your NAS model cannot run it. Please stop here and ask for help.
+   If you can't find it, see **Can't find Container Manager?** above.
 
-### Step 2: Make the folders
+#### Step 2: Make the folders
 
 1. Make a new shared folder called **bookshelf**: open **Control Panel > Shared Folder > Create**,
    name it `bookshelf`, and keep the other settings as they are.
@@ -65,7 +81,7 @@ docker/
   academy-bookshelf/  <- the settings file goes here
 ```
 
-### Step 3: Create the project
+#### Step 3: Create the project
 
 1. Open **Container Manager** and click **Project**, then **Create**.
 2. **Project name:** `academy-bookshelf`
@@ -83,7 +99,7 @@ docker/
 
 Container Manager now downloads the app and starts it. When the project shows a green **Running** status, it is ready.
 
-### Step 4: Find the address
+#### Step 4: Find the address
 
 The bookshelf is at `http://<NAS address>:8080`.
 
@@ -92,6 +108,64 @@ To find the NAS address, open **Control Panel > Network > Network Interface** an
 
 Ask whoever looks after the academy's network to give the NAS a **fixed IP address** (also called a
 DHCP reservation), so this address never changes.
+
+### Option B: Node.js on the NAS
+
+This needs a NAS **administrator** account. It runs the same app without Container Manager.
+
+1. **Install Node.js.** Open **Package Center**, search for **Node.js**, and install the newest version
+   (for example **Node.js v20**).
+2. **Make the folders.** Open **Control Panel > Shared Folder > Create** and make a shared folder called `bookshelf`.
+   In **File Station**, make two folders inside it: `library` (for books) and `app` (for the app).
+3. **Get the app.** On your computer, download
+   [academy-bookshelf.zip](https://github.com/moseseng002-lgtm/academy-bookshelf/releases/latest/download/academy-bookshelf.zip)
+   and unzip it. Open the unzipped `academy-bookshelf` folder, and upload **everything inside it** into `bookshelf/app`
+   with File Station.
+4. **Fill in the settings.** On your computer, open `settings.example.json` in Notepad (or TextEdit), change the passwords,
+   and change `LIBRARY_DIR` to `"/volume1/bookshelf/library"`. Save it as `settings.json`, and upload it into `bookshelf/app`.
+   (See step 5 of Option C for what each setting means.)
+5. **Make it start by itself.** Open **Control Panel > Task Scheduler > Create > Triggered Task > User-defined script**.
+   - **General** tab: Task name `Academy Bookshelf`, User **root**, Event **Boot-up**, and tick **Enabled**.
+   - **Task Settings** tab: in **Run command**, type `sh /volume1/bookshelf/app/start-bookshelf.sh`
+   - Click **OK**. Select the new task and click **Run** to start it now.
+6. Open `http://<NAS address>:8080` (see [Step 4: Find the address](#step-4-find-the-address)).
+
+If it doesn't open, look at `bookshelf/app/bookshelf.log` in File Station. It says what went wrong.
+
+### Option C: A Windows PC at the academy
+
+This needs **no NAS administrator**. A Windows PC runs the app, and the app reads the books from a folder on the NAS.
+The PC must be switched on during classes, and the smartboards must be on the same network as the PC.
+
+1. **Make the book folder on the NAS.** In **File Station**, open a shared folder you are allowed to add files to,
+   and make a folder called `library` inside it. Your books go here (see [Add a book](#3-add-a-book)).
+2. **Open the NAS from the PC.** On the PC, open File Explorer, click the address bar, type `\\` followed by the
+   NAS's name or address (for example `\\192.168.0.20`), and press Enter. Log in with your NAS account and tick
+   **Remember my credentials**. Open your `library` folder and copy its address from the address bar, for example
+   `\\192.168.0.20\teachers\library`.
+3. **Install Node.js.** Go to [nodejs.org](https://nodejs.org/), download the **LTS** version for Windows, and install it
+   (click Next until it is finished).
+4. **Get the app.** Download
+   [academy-bookshelf.zip](https://github.com/moseseng002-lgtm/academy-bookshelf/releases/latest/download/academy-bookshelf.zip),
+   right-click it, choose **Extract All**, and extract it to `C:\`. You now have a folder `C:\academy-bookshelf`.
+5. **Start it and fill in the settings.** Double-click **start-bookshelf.bat** in that folder. The first time, it opens
+   your settings in Notepad. Change:
+   - `TEACHER_PASSWORD`: the password teachers will type.
+   - `STUDENT_PASSWORD`: leave it as `""`, or fill it in for a second password that never shows answers.
+   - `SESSION_SECRET`: any long jumble of letters and numbers.
+   - `LIBRARY_DIR`: the folder address from step 2, written with **forward slashes**. For example,
+     `\\192.168.0.20\teachers\library` becomes `"//192.168.0.20/teachers/library"`.
+
+   Save, close Notepad, and double-click **start-bookshelf.bat** again. A black window opens and says the bookshelf is running.
+   Leave it open. Closing it stops the bookshelf.
+6. **Allow it through the firewall.** Windows asks whether to allow Node.js on networks. Tick **Private networks** and click **Allow**.
+7. **Find the PC's address.** Press the Windows key, type `cmd`, and press Enter. Type `ipconfig` and press Enter, then look
+   for **IPv4 Address** (for example `192.168.0.35`). On a smartboard, open `http://192.168.0.35:8080`.
+8. **Make it start every morning.** Press **Windows key + R**, type `shell:startup`, and press Enter. A folder opens. Right-click
+   **start-bookshelf.bat**, choose **Show more options > Create shortcut**, and move the shortcut into that folder.
+   Then, in **Settings > System > Power**, set the PC never to sleep while plugged in.
+
+Ask whoever looks after the network to give this PC a **fixed IP address**, so the smartboard bookmark keeps working.
 
 ---
 
@@ -248,12 +322,19 @@ Answers are only sent to people who logged in with the teacher password.
 
 ## 5. Get a new version
 
-When the app is improved here on GitHub, a new version is built automatically. To use it on the NAS:
+When the app is improved here on GitHub, a new version is built automatically.
+
+**Option A (Container Manager):**
 
 1. Open **Container Manager > Project**, select **academy-bookshelf**, and click **Stop**.
 2. Open **Image**, select `ghcr.io/moseseng002-lgtm/academy-bookshelf`, and click **Delete**.
 3. Go back to **Project**, select **academy-bookshelf**, and choose **Action > Build**.
    It downloads the newest version and starts it again.
+
+**Options B and C (Node.js on the NAS, or a Windows PC):** download
+[academy-bookshelf.zip](https://github.com/moseseng002-lgtm/academy-bookshelf/releases/latest/download/academy-bookshelf.zip)
+again. Stop the app (on the PC, close the black window), copy the new files over the old ones **but keep your `settings.json`**, and start it again
+(on the PC, double-click start-bookshelf.bat. On the NAS, restart the NAS).
 
 Your books, passwords and settings are kept. Drawings on smartboards are kept too.
 
@@ -280,13 +361,15 @@ Your books, passwords and settings are kept. Drawings on smartboards are kept to
 
 | Problem | Try this |
 | --- | --- |
-| The page does not open at all | Check the project says **Running** in Container Manager. Check the address and the `:8080` at the end. Make sure the smartboard is on the academy network, not a guest Wi-Fi. |
+| The page does not open at all | Check the project says **Running** in Container Manager (or, on a PC, that the black window is open). Check the address and the `:8080` at the end. Make sure the smartboard is on the academy network, not a guest Wi-Fi. |
 | "Port already in use" when building the project | Something else on the NAS uses 8080. In docker-compose.yml change `"8080:3000"` to `"8090:3000"` and use `:8090` in the address. |
 | Container Manager cannot download the image ("denied" or "not found") | The image may not be public yet. On GitHub, open your profile, **Packages**, **academy-bookshelf**, **Package settings**, and set **Change visibility** to **Public**. |
 | The bookshelf is empty | The `volumes` line in docker-compose.yml must point at your **library** folder. Each book must be a folder with a PDF inside it. |
 | A book shows **Check book.json** | The book.json file has a typing mistake. See [The book.json file](#the-bookjson-file). |
 | A play button does nothing | Check the `file` name in book.json matches the real file exactly, including capital letters and `.mp3`. |
 | Everyone has to log in again every day | Set `SESSION_SECRET` in docker-compose.yml, then rebuild the project. |
+| PC: "settings.json has a mistake in it" | Check every setting is in "double quotes", lines end with a comma except the last, and `LIBRARY_DIR` uses `/` not `\`. |
+| PC: the bookshelf is empty | Check `LIBRARY_DIR` in settings.json. Open the NAS folder in File Explorer once after the PC starts, so Windows remembers the login. |
 | Too many wrong passwords | After 10 wrong tries the login waits 10 minutes. |
 
 To see what the app is doing: **Container Manager > Container > academy-bookshelf > Log**.
@@ -319,6 +402,9 @@ It reads books from `sample-library/` unless you set `LIBRARY_DIR` to another fo
 
 Settings (environment variables): `TEACHER_PASSWORD`, `STUDENT_PASSWORD`, `SESSION_SECRET`, `SITE_NAME`,
 `LIBRARY_DIR`, `PORT` (default 3000), `SESSION_DAYS` (default 30), `TRUST_PROXY` (only if you put it behind a reverse proxy).
+The same settings can go in a `settings.json` file next to `server.js` (see `settings.example.json`); environment variables win.
+`start-bookshelf.bat` (Windows) and `start-bookshelf.sh` (NAS Task Scheduler) start it without Docker. The workflow also publishes
+`academy-bookshelf.zip` (app with its packages included) as the `latest` GitHub release.
 
 **Ideas for later:** an editor to place play buttons by dragging instead of editing book.json, teacher accounts,
 saving drawings on the NAS so they follow the teacher between rooms, and a page thumbnail strip.

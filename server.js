@@ -19,6 +19,23 @@ const express = require('express');
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
+// Settings can also come from a settings.json file next to this one (handy on a
+// Windows PC or when running without Docker). Environment variables win.
+(function loadSettingsFile() {
+  const file = process.env.SETTINGS_FILE || path.join(__dirname, 'settings.json');
+  if (!fs.existsSync(file)) return;
+  try {
+    const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const [key, value] of Object.entries(settings)) {
+      if (process.env[key] === undefined && value !== null && value !== '') process.env[key] = String(value);
+    }
+    console.log(`[bookshelf] Using settings from ${file}`);
+  } catch (err) {
+    console.error(`[bookshelf] settings.json has a mistake in it: ${err.message}`);
+    process.exit(1);
+  }
+})();
+
 const PORT = Number(process.env.PORT) || 3000;
 const LIBRARY_DIR = path.resolve(process.env.LIBRARY_DIR || path.join(__dirname, 'sample-library'));
 const SITE_NAME = process.env.SITE_NAME || 'Academy Bookshelf';

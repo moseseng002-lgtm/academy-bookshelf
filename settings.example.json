@@ -1,0 +1,8 @@
+{
+  "TEACHER_PASSWORD": "change-this-teacher-password",
+  "STUDENT_PASSWORD": "",
+  "SESSION_SECRET": "change-this-to-any-long-random-text",
+  "SITE_NAME": "Academy Bookshelf",
+  "LIBRARY_DIR": "//NAS-NAME/bookshelf/library",
+  "PORT": 8080
+}
