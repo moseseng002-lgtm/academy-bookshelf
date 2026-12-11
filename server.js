@@ -282,7 +282,7 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
     : book.hotspots
       .filter((h) => h.type !== 'answer' || (Array.isArray(h.fields) && h.fields.length))
       .map((h) => (h.type === 'answer'
-        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh }) => ({ x, y, w, h: fh })) }
+        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh, kind }) => ({ x, y, w, h: fh, ...(kind ? { kind } : {}) })) }
         : h));
   res.json({
     siteName: SITE_NAME,
@@ -360,8 +360,14 @@ function cleanHotspot(h) {
     if (Array.isArray(h.fields)) {
       out.fields = h.fields.slice(0, 80).map((f) => ({
         x: num(f.x), y: num(f.y), w: Math.max(0.5, num(f.w)), h: Math.max(0.5, num(f.h)), text: text(f.text, 300),
+        ...(['tick', 'circle'].includes(f.kind) ? { kind: f.kind } : {}),
       }));
       if (!out.fields.length) delete out.fields;
+    }
+    // Matching activities: lines to draw when the answers are shown (x1, y1 to x2, y2 in percent).
+    if (Array.isArray(h.lines)) {
+      out.lines = h.lines.slice(0, 40).map((l) => ({ x1: num(l.x1), y1: num(l.y1), x2: num(l.x2), y2: num(l.y2) }));
+      if (!out.lines.length) delete out.lines;
     }
   } else {
     const file = text(h.file, 300).replace(/\\/g, '/');
