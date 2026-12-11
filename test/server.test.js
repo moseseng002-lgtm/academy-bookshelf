@@ -82,7 +82,7 @@ test('teachers can save buttons and upload files; students cannot', async () => 
       method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' },
       body: JSON.stringify({ hotspots: [
         { page: 2, x: 10, y: 20, type: 'audio', file: upData.file, label: '1.01' },
-        { page: 3, x: 50, y: 50, type: 'answer', text: '1 a 2 b', label: 'B' },
+        { page: 3, x: 50, y: 50, type: 'answer', text: '1 a 2 b', label: 'B', fields: [{ x: 10, y: 10, w: 5, h: 2, text: 'a' }] },
         { page: 3, x: 5, y: 5, type: 'audio', file: '../../server.js' },
       ] }),
     });
@@ -95,7 +95,9 @@ test('teachers can save buttons and upload files; students cannot', async () => 
 
     const student = await login('learn');
     const seen = await (await fetch(base + '/api/books/zz-test-copy', { headers: { cookie: student.cookie } })).json();
-    assert.ok(seen.book.hotspots.every((h) => h.type !== 'answer'));
+    const boxes = seen.book.hotspots.filter((h) => h.type === 'answer');
+    assert.strictEqual(boxes.length, 1); // students get the empty boxes to type in...
+    assert.ok(boxes[0].locked && !boxes[0].text && boxes[0].fields.every((f) => f.text === undefined)); // ...never the answers
     const denied = await fetch(base + '/api/books/zz-test-copy/hotspots', {
       method: 'PUT', headers: { cookie: student.cookie, 'Content-Type': 'application/json' }, body: '{"hotspots":[]}',
     });

@@ -68,6 +68,10 @@
             <input type="file" id="edFileInput" hidden>
           </div>
           <label class="field hidden" id="edTextRow">Answers (only teachers see these)<textarea id="edText" rows="5" placeholder="1 mother  2 father  3 sister"></textarea></label>
+          <div class="hidden" id="edBoxesRow">
+            <button type="button" class="btn secondary small" id="edBoxes">Draw answer boxes on the page</button>
+            <div class="ed-status" id="edBoxesInfo"></div>
+          </div>
           <label class="field hidden" id="edUrlRow">Web address<input id="edUrl" placeholder="https://"></label>
           <label class="field">Text on the button (for example a track number like 1.05)<input id="edLabel" maxlength="20"></label>
           <label class="field">Name shown in the player (optional)<input id="edName" maxlength="120"></label>
@@ -86,6 +90,15 @@
       <div class="answer-box hidden" id="answerBox">
         <div class="answer-head"><span id="answerTitle">Answers</span><button class="icon-btn" id="answerClose" title="Close"></button></div>
         <div class="answer-text" id="answerText"></div>
+      </div>
+
+      <div class="field-bar hidden" id="fieldBar">
+        <div class="fb-row">
+          <label for="fbText" id="fbLabel">Next box gets:</label>
+          <input id="fbText" autocomplete="off">
+          <button class="btn" id="fbDone" type="button">Done</button>
+        </div>
+        <div class="fb-hint" id="fbHint"></div>
       </div>
 
       <div class="toast hidden" id="toast"></div>

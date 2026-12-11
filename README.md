@@ -295,6 +295,21 @@ There are four kinds of button:
 5. Type the **text on the button**, such as the track number `1.05` or the activity letter `B`.
 6. Tap **Save**.
 
+### Answer boxes on the page
+
+An answer button can also have **answer boxes** that sit over the blanks on the page:
+
+- The empty boxes have a dotted outline. Anyone can tap a box and **type** an answer (handy for students at the board).
+  Typed answers are not saved; they disappear when you turn the page.
+- Teachers see a small **eye** in each box. Tap it to show that one answer.
+- Tap the green **answer button** to fill in every box for that activity. Tap it again to empty them.
+- **Answers** in the toolbar fills in every box on the pages you see.
+
+To add boxes, tap **Buttons**, tap the answer button (or make a new one), type the answers like `1 family 2 friend 3 sister`,
+then tap **Draw answer boxes on the page**. The bar at the top shows the next answer. Drag over each blank to draw its box
+(or just tap the blank for a standard size box), and the answers go in one by one. Drag a box to move it, drag its orange
+corner to resize it, tap it to change its answer, or tap its red × to delete it. Tap **Done** to save.
+
 ### Change, move or delete a button
 
 While **Buttons** is on:
@@ -318,7 +333,11 @@ For the academy's own Bridging Course books, the answers are already in the Teac
 for every activity that has answers, and a sound button for every audio track the guide lists. Copy each `book.json` into the
 matching book folder on the NAS, replacing the old one, and refresh the book.
 
-- In the Workbook, each answer button sits next to its activity letter.
+- In the Workbook, each answer button sits next to its activity letter. Where the number of blanks matches the number of
+  answers, the button also gets answer boxes over the blanks (about 90 of the 149 activities). The rest show their answers
+  in the box at the bottom of the screen, and you can add boxes yourself.
+- Pages that say "Watch the video" get a video button that expects `video/unit-1.mp4`, `video/unit-2.mp4`, and so on,
+  in the Student Book's folder.
 - In the Student Book, the buttons are lined up along the edge of the page: answers on the right, sound on the left.
   Drag them next to their activities.
 - The sound buttons expect the tracks in the book's `audio` folder, named by track number: `1-02.mp3`, `1-03.mp3`, and so on.
@@ -343,6 +362,7 @@ You can also type buttons into `book.json` yourself. Each button is one line in 
 | `type` | `audio`, `video`, `answer` or `link` (a web page). |
 | `file` | The file inside the book folder, such as `audio/1-01.mp3`. |
 | `text` | For `answer` buttons: the answers to show. |
+| `fields` | For `answer` buttons: answer boxes on the page, each `{ "x", "y", "w", "h", "text" }` in percent (top-left corner, width, height). |
 | `url` | For `link` buttons only: the web address to open. |
 | `label` | Short text on the button, such as a track number. Leave it out for an icon only. |
 | `title` | The name shown in the audio player or the answer box. |

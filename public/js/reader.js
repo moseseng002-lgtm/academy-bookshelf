@@ -211,19 +211,26 @@ function fillLayer(view) {
   const { book } = state;
   for (const h of book.hotspots.filter((x) => Number(x.page) === view.n)) {
     const type = ['video', 'link', 'answer'].includes(h.type) ? h.type : 'audio';
+    if (type === 'answer' && Array.isArray(h.fields)) h.fields.forEach((f, i) => view.layer.appendChild(makeField(view, h, f, i)));
+    if (h.locked) continue; // students: answer boxes only, no answer button
     const btn = document.createElement('button');
     btn.className = 'hotspot ' + (type === 'answer' ? 'key' : type) + (h.missing ? ' missing' : '');
     btn.style.left = Number(h.x) + '%';
     btn.style.top = Number(h.y) + '%';
     btn.title = h.missing ? `Missing file: ${h.file}` : h.title || h.label || type;
     btn.innerHTML = icon(type === 'answer' ? 'answers' : type) + (h.label ? `<span class="label">${escapeHtml(h.label)}</span>` : '');
-    btn.addEventListener('pointerdown', (e) => { if (state.tool === 'edit') startButtonDrag(e, h, btn, view); });
+    btn.addEventListener('pointerdown', (e) => { if (state.tool === 'edit' && !fieldEdit) startButtonDrag(e, h, btn, view); });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (state.tool === 'edit') return;
       if (h.missing) { showToast(`This button's file is missing: ${escapeHtml(h.file)}. Tap Buttons in the toolbar, then tap this button to upload or choose the file.`, 7000); return; }
-      if (type === 'answer') showAnswer(h);
-      else if (type === 'audio') playAudio(h, btn);
+      if (type === 'answer') {
+        if (h.fields && h.fields.length) {
+          const show = !h.fields.every((f) => f._shown);
+          h.fields.forEach((f) => { f._shown = show; });
+          refreshLayers();
+        } else showAnswer(h);
+      } else if (type === 'audio') playAudio(h, btn);
       else if (type === 'video') playVideo(h);
       else if (h.url) window.open(h.url, '_blank', 'noopener');
     });
@@ -241,6 +248,56 @@ function fillLayer(view) {
     el.addEventListener('click', (e) => { e.stopPropagation(); el.classList.toggle('off'); });
     view.layer.appendChild(el);
   }
+}
+
+// Answer boxes on the page. Empty boxes can be typed in; the eye (teachers) shows one answer;
+// the activity's answer button fills them all.
+function makeField(view, h, f, i) {
+  const box = document.createElement('div');
+  box.className = 'afield' + (f._shown ? ' shown' : '') + (fieldEdit && fieldEdit.h === h ? ' editing' : '')
+    + (fieldEdit && fieldEdit.h === h && fieldEdit.selected === f ? ' selected' : '');
+  box.style.left = f.x + '%';
+  box.style.top = f.y + '%';
+  box.style.width = f.w + '%';
+  box.style.height = f.h + '%';
+  box.style.fontSize = Math.max(10, (f.h / 100) * view.h * 0.62) + 'px';
+  if (fieldEdit && fieldEdit.h === h) {
+    box.innerHTML = `<span class="ftext">${escapeHtml(f.text || '')}</span><button class="fdel" title="Delete this box">${icon('close')}</button><i class="fresize"></i>`;
+    box.querySelector('.fdel').addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+    box.querySelector('.fdel').addEventListener('click', (e) => {
+      e.stopPropagation();
+      h.fields.splice(h.fields.indexOf(f), 1);
+      if (fieldEdit.selected === f) fieldEdit.selected = null;
+      refreshLayers();
+      updateFieldBar();
+    });
+    box.addEventListener('pointerdown', (e) => startFieldDrag(e, view, h, f, e.target.classList.contains('fresize')));
+    return box;
+  }
+  if (f._shown) {
+    box.innerHTML = `<span class="ftext">${escapeHtml(f.text || '')}</span>`;
+    box.title = 'Tap to hide the answer';
+    box.addEventListener('click', (e) => { e.stopPropagation(); f._shown = false; refreshLayers(); });
+    return box;
+  }
+  const input = document.createElement('input');
+  input.value = f._typed || '';
+  input.setAttribute('aria-label', `Answer ${i + 1}`);
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.addEventListener('input', () => { f._typed = input.value; });
+  input.addEventListener('pointerdown', (e) => e.stopPropagation());
+  box.appendChild(input);
+  if (!h.locked && f.text) {
+    const eye = document.createElement('button');
+    eye.className = 'feye';
+    eye.title = 'Show this answer';
+    eye.innerHTML = icon('eye');
+    eye.addEventListener('pointerdown', (e) => e.stopPropagation());
+    eye.addEventListener('click', (e) => { e.stopPropagation(); f._shown = true; refreshLayers(); });
+    box.appendChild(eye);
+  }
+  return box;
 }
 
 // Audio player ---------------------------------------------------------------
@@ -568,7 +625,7 @@ function toolButton(id, iconName, label, title) {
 
 function buildToolbar() {
   const teacher = state.role === 'teacher';
-  const hasAnswers = state.book.answers.length > 0;
+  const hasAnswers = state.book.answers.length > 0 || state.book.hotspots.some((h) => h.fields && h.fields.length);
   $('toolbar').innerHTML = [
     toolButton('hand', 'hand', 'Move', 'Move and turn pages'),
     toolButton('pen', 'pen', 'Pen'),
@@ -620,6 +677,7 @@ function buildToolbar() {
 }
 
 function setTool(t) {
+  if (t !== 'edit' && fieldEdit) finishFieldEditing();
   state.tool = t;
   reader.classList.toggle('drawing', ['pen', 'marker', 'eraser'].includes(t));
   reader.classList.toggle('editing', t === 'edit');
@@ -657,6 +715,11 @@ function setAnswers(on) {
   state.showAnswers = on;
   reader.classList.toggle('show-answers', on);
   if (on) document.querySelectorAll('.answer.off').forEach((a) => a.classList.remove('off'));
+  const onScreen = state.pageViews.map((v) => v.n);
+  for (const h of state.book.hotspots) {
+    if (h.fields && onScreen.includes(Number(h.page))) h.fields.forEach((f) => { f._shown = on; });
+  }
+  refreshLayers();
   setToolActive();
 }
 
@@ -713,7 +776,11 @@ function refreshLayers() {
 }
 
 async function saveButtons() {
-  const clean = state.book.hotspots.map(({ url, missing, ...rest }) => (rest.type === 'link' ? { ...rest, url } : rest));
+  const clean = state.book.hotspots.map(({ url, missing, ...rest }) => {
+    const out = rest.type === 'link' ? { ...rest, url } : { ...rest };
+    if (out.fields) out.fields = out.fields.map(({ x, y, w, h, text }) => ({ x, y, w, h, text }));
+    return out;
+  });
   try {
     const data = await api(`/api/books/${encodeURIComponent(bookId)}/hotspots`, {
       method: 'PUT',
@@ -730,7 +797,7 @@ async function saveButtons() {
 
 // Tap an empty spot on a page to add a button there.
 stage.addEventListener('click', (e) => {
-  if (state.tool !== 'edit' || e.target.closest('.hotspot')) return;
+  if (state.tool !== 'edit' || fieldEdit || e.target.closest('.hotspot, .afield')) return;
   const pageEl = e.target.closest('.page');
   if (!pageEl) return;
   const r = pageEl.getBoundingClientRect();
@@ -789,6 +856,9 @@ function updateEditorFields() {
   $('edFileRow').classList.toggle('hidden', type === 'link' || type === 'answer');
   $('edUrlRow').classList.toggle('hidden', type !== 'link');
   $('edTextRow').classList.toggle('hidden', type !== 'answer');
+  $('edBoxesRow').classList.toggle('hidden', type !== 'answer');
+  const n = editing && editing.fields ? editing.fields.length : 0;
+  $('edBoxesInfo').textContent = n ? `${n} answer box${n === 1 ? '' : 'es'} on the page.` : 'No answer boxes yet: the answers show in a box at the bottom.';
   $('edTest').classList.toggle('hidden', type === 'answer');
   $('edFileInput').accept = type === 'video' ? 'video/*,.mp4,.m4v,.webm,.mov' : 'audio/*,.mp3,.m4a,.wav,.ogg';
   $('edUploadBtn').textContent = type === 'video' ? 'Upload a video from this computer' : 'Upload a sound file from this computer';
@@ -925,6 +995,157 @@ $('edDelete').addEventListener('click', () => {
 $('edCancel').addEventListener('click', () => { audio.pause(); closeEditor(); });
 
 // ---------------------------------------------------------------------------
+// Drawing answer boxes (teachers, from the answer button's dialog)
+// ---------------------------------------------------------------------------
+let fieldEdit = null; // { h, queue: [answers still to place], selected }
+
+// "1 family 2 friend" -> ["family", "friend"]
+function splitAnswers(text) {
+  const parts = String(text || '').split(/(?:^|\s+)\d+[.)]?\s+/).map((p) => p.trim().replace(/[.;,]$/, '')).filter(Boolean);
+  return parts.length ? parts : [String(text || '').trim()];
+}
+
+function startFieldEditing(h) {
+  if (!h.fields) h.fields = [];
+  const used = h.fields.length;
+  fieldEdit = { h, queue: splitAnswers(h.text).slice(used), selected: null };
+  reader.classList.add('fielding');
+  $('fieldBar').classList.remove('hidden');
+  if (!state.pageViews.some((v) => v.n === Number(h.page))) show(Number(h.page));
+  else refreshLayers();
+  updateFieldBar();
+}
+
+function updateFieldBar() {
+  if (!fieldEdit) return;
+  const sel = fieldEdit.selected;
+  $('fbText').value = sel ? sel.text || '' : fieldEdit.queue[0] || '';
+  $('fbLabel').textContent = sel ? 'Answer in the selected box:' : 'Next box gets:';
+  $('fbHint').textContent = sel
+    ? 'Drag the box to move it, or its corner to resize it.'
+    : `Drag on page ${fieldEdit.h.page} to draw a box over a blank (or just tap). Then fix the text if needed.`;
+}
+
+$('fbText').addEventListener('input', () => {
+  if (!fieldEdit) return;
+  if (fieldEdit.selected) {
+    fieldEdit.selected.text = $('fbText').value;
+    const el = document.querySelector('.afield.selected .ftext');
+    if (el) el.textContent = $('fbText').value;
+  } else {
+    fieldEdit.queue[0] = $('fbText').value;
+  }
+});
+$('fbText').addEventListener('pointerdown', (e) => e.stopPropagation());
+
+async function finishFieldEditing() {
+  if (!fieldEdit) return;
+  fieldEdit = null;
+  reader.classList.remove('fielding');
+  $('fieldBar').classList.add('hidden');
+  await saveButtons();
+}
+$('fbDone').addEventListener('click', finishFieldEditing);
+
+function pagePercent(view, ev) {
+  const r = view.el.getBoundingClientRect();
+  return [
+    Math.min(100, Math.max(0, ((ev.clientX - r.left) / r.width) * 100)),
+    Math.min(100, Math.max(0, ((ev.clientY - r.top) / r.height) * 100)),
+  ];
+}
+const round1 = (v) => Math.round(v * 10) / 10;
+
+// Draw a new box by dragging on the page.
+stage.addEventListener('pointerdown', (e) => {
+  if (!fieldEdit || e.target.closest('.afield, .hotspot')) return;
+  const pageEl = e.target.closest('.page');
+  if (!pageEl) return;
+  const view = state.pageViews.find((v) => v.el === pageEl);
+  if (!view || view.n !== Number(fieldEdit.h.page)) {
+    showToast(`This answer button is on page ${fieldEdit.h.page}. Draw its boxes there.`);
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  const [x0, y0] = pagePercent(view, e);
+  const ghost = document.createElement('div');
+  ghost.className = 'afield editing ghost';
+  view.layer.appendChild(ghost);
+  let rect = { x: x0, y: y0, w: 0, h: 0 };
+  const move = (ev) => {
+    const [x1, y1] = pagePercent(view, ev);
+    rect = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+    Object.assign(ghost.style, { left: rect.x + '%', top: rect.y + '%', width: rect.w + '%', height: rect.h + '%' });
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    ghost.remove();
+    if (rect.w < 1.5 || rect.h < 1) rect = { x: x0 - 8, y: y0 - 1.6, w: 16, h: 3.2 }; // a tap makes a standard box
+    const f = { x: round1(rect.x), y: round1(rect.y), w: round1(rect.w), h: round1(rect.h), text: (fieldEdit.queue.shift() || '').trim() };
+    fieldEdit.h.fields.push(f);
+    fieldEdit.selected = null;
+    refreshLayers();
+    updateFieldBar();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}, true);
+
+// Move or resize a box; a tap selects it so its text can be changed.
+function startFieldDrag(e, view, h, f, resizing) {
+  e.preventDefault();
+  e.stopPropagation();
+  const [sx, sy] = pagePercent(view, e);
+  const start = { ...f };
+  let moved = false;
+  const move = (ev) => {
+    const [x, y] = pagePercent(view, ev);
+    if (Math.abs(x - sx) + Math.abs(y - sy) > 0.4) moved = true;
+    if (!moved) return;
+    if (resizing) {
+      f.w = round1(Math.max(1.5, start.w + x - sx));
+      f.h = round1(Math.max(1, start.h + y - sy));
+    } else {
+      f.x = round1(start.x + x - sx);
+      f.y = round1(start.y + y - sy);
+    }
+    const el = e.currentTarget || e.target.closest('.afield');
+    if (el) Object.assign(el.style, { left: f.x + '%', top: f.y + '%', width: f.w + '%', height: f.h + '%' });
+  };
+  const target = e.target.closest('.afield');
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    fieldEdit.selected = f;
+    refreshLayers();
+    updateFieldBar();
+    if (!moved) $('fbText').focus();
+  };
+  // e.currentTarget is gone after the handler returns, so keep the element.
+  e = { currentTarget: target, target };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+$('edBoxes').addEventListener('click', () => {
+  if (!editing) return;
+  const text = $('edText').value.trim();
+  if (!text) { $('edStatus').textContent = 'Type the answers first, then draw their boxes.'; return; }
+  const h = editing;
+  h.type = 'answer';
+  h.text = text;
+  h.label = $('edLabel').value.trim() || h.label;
+  if (!h.label) delete h.label;
+  delete h.file;
+  delete h.url;
+  if (isNewButton) state.book.hotspots.push(h);
+  closeEditor();
+  startFieldEditing(h);
+});
+
+// ---------------------------------------------------------------------------
 // Messages, buttons, keyboard and screen size
 // ---------------------------------------------------------------------------
 let toastTimer = null;
@@ -965,7 +1186,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '0') setZoom(1);
   else if (e.key === 'f') toggleFullscreen();
   else if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
-  else if (e.key === 'Escape') { closeOverlays(); closeVideo(); closeEditor(); $('answerBox').classList.add('hidden'); }
+  else if (e.key === 'Escape') { finishFieldEditing(); closeOverlays(); closeVideo(); closeEditor(); $('answerBox').classList.add('hidden'); }
 });
 
 let resizeTimer = null;
