@@ -6,7 +6,10 @@ It reads the academy's own Teacher's Guide PDF:
   - "Audio for this unit" tables        -> audio buttons in the Student Book
 
 Run (needs pdfplumber):  python3 tools/odbc1_buttons.py TEACHERS_GUIDE.pdf OUT_DIR [--workbook WB.pdf] [--student-book SB.pdf]
-With a book's PDF, buttons are placed next to the matching activity letter (A, B, C...).
+                         [--student-book-text SB.txt] [--audio BOOK_FOLDER/audio]
+With a book's PDF, answer buttons go at the end of each activity's instruction line (A, B, C...),
+audio buttons next to the printed track number, and video buttons after "Watch the video".
+With --audio, audio buttons point at the real files in that folder (matched by track number, e.g. 1-02).
 Without it, they are lined up along the page edge, and teachers can drag them into place.
 """
 import json
@@ -220,8 +223,11 @@ def page_layouts(pdf_path):
     with pdfplumber.open(pdf_path) as pdf:
         for i, page in enumerate(pdf.pages):
             letters = {}
-            for w in words(page):
-                if re.fullmatch(r'[A-N]', w['text']) and 'Bold' in w['fontname'] and 10 <= w['size'] <= 12.5:
+            ws = words(page)
+            for k, w in enumerate(ws):
+                nxt = ws[k + 1] if k + 1 < len(ws) else None
+                joined = nxt and abs(nxt['top'] - w['top']) < 3 and 0 <= nxt['x0'] - w['x1'] < 6  # "A Busy Spider" is a title, not a badge
+                if re.fullmatch(r'[A-N]', w['text']) and 'Bold' in w['fontname'] and 10 <= w['size'] <= 12.5 and not joined:
                     letters.setdefault(w['text'], (w['x0'], w['top']))
             blanks = [(r['x0'], r['x1'], r['top']) for r in page.rects
                       if r['height'] < 2 and 35 < r['width'] < page.width * 0.6 and r['top'] < page.height - 60]
@@ -230,12 +236,50 @@ def page_layouts(pdf_path):
             # Small answer squares (for matching activities): bottom edge stored like a blank line.
             squares = [(r['x0'], r['x1'], r['bottom']) for r in page.rects
                        if 12 <= r['width'] <= 30 and 12 <= r['height'] <= 30 and abs(r['width'] - r['height']) < 4]
-            out[i + 1] = {'letters': letters, 'blanks': blanks, 'squares': squares, 'W': page.width, 'H': page.height}
+            # Answer squares drawn as outlined rounded boxes (curves with a dark outline).
+            for c in page.curves:
+                w, h = c['x1'] - c['x0'], c['bottom'] - c['top']
+                if c.get('stroke') and 14 <= w <= 34 and 14 <= h <= 34 and abs(w - h) < 8 and len(c['pts']) <= 26 \
+                        and c['top'] < page.height - 60:  # rounded boxes, not drawings
+                    sq = (c['x0'], c['x1'], c['bottom'])
+                    if not any(abs(sq[0] - o[0]) < 3 and abs(sq[2] - o[2]) < 3 for o in squares):
+                        squares.append(sq)
+            # Track numbers printed in the little headphone badges, e.g. "1-50".
+            badges = {}
+            for w in ws:
+                if re.fullmatch(r'\d-\d{2}', w['text']) and 'Bold' in w['fontname'] and w['size'] < 10:
+                    badges.setdefault(w['text'], (w['x0'], w['x1'], w['top'], w['bottom']))
+            watch = None
+            for k, w in enumerate(ws[:-2]):
+                if w['text'] == 'Watch' and ws[k + 2]['text'].lower().startswith('video'):
+                    watch = (w['x0'], w['top'])
+                    break
+            # Instructions without a letter badge start at the left margin in the body font, e.g. "Look and write."
+            rows = {}
+            for w in ws:
+                rows.setdefault(round(w['top'] / 4), []).append(w)
+            starts = []
+            for row in rows.values():
+                first = min(row, key=lambda w: w['x0'])
+                if first['x0'] < 47 and first['size'] >= 12.9 and 'Bold' not in first['fontname'] \
+                        and 'Extra' not in first['fontname'][7:12] and re.match(r'^[A-Z][a-z]', first['text']) \
+                        and first['top'] < page.height - 60:
+                    starts.append((first['x0'], first['top']))
+            starts.sort(key=lambda p: p[1])
+            headings = {}
+            for k, w in enumerate(ws[:-1]):
+                if w['size'] >= 16 and w['text'] in ('Word', 'Writing') and ws[k + 1]['text'] == 'Study':
+                    headings.setdefault(w['text'], w['top'])
+            out[i + 1] = {'letters': letters, 'blanks': blanks, 'squares': squares, 'W': page.width, 'H': page.height,
+                          'words': ws, 'badges': badges, 'watch': watch, 'starts': starts, 'headings': headings}
     return out
 
 
 def split_items(text):
     """'1 family 2 friend' -> ['family', 'friend'] (same rule as the reader's box tool)."""
+    m = re.match(r'^\((?:from )?left to right\)\s*(.*)$', text.strip(), re.I)
+    if m:
+        return [p.strip() for p in re.split(r'[,;]\s*', m.group(1)) if p.strip()]
     parts = [p.strip().rstrip('.;,') for p in re.split(r'(?:^|\s+)\d+[.)]?\s+', text)]
     parts = [p for p in parts if p]
     return parts or [text.strip()]
@@ -254,23 +298,143 @@ def blanks_for(layout, letter, kind='blanks'):
     return found
 
 
-def build(answers, layouts, tracks=None, title_prefix='', videos=None):
+def btn_w(label):
+    """Rough button width in PDF points (buttons scale with the page): icon, plus about 10pt a letter."""
+    return 34 + (8 + 10 * len(label) if label else 0)
+
+
+def letter_rows(layout, lx, ly):
+    """Tops of the instruction lines that belong to the letter badge at (lx, ly) (one or two lines)."""
+    near = sorted({round(w['top'], 1) for w in layout['words'] if lx + 5 < w['x0'] < lx + 60 and ly - 10 <= w['top'] <= ly + 14})
+    rows = []
+    for t in near:
+        if not rows or t - rows[-1] > 6:
+            rows.append(t)
+    return rows or [ly]
+
+
+def line_end(layout, x, top):
+    """Right end (x) of the line of text that starts at (x, top); stops at a column gap."""
+    row = sorted((w for w in layout['words'] if abs(w['top'] - top) < 6 and w['x0'] >= x - 2), key=lambda w: w['x0'])
+    end = x
+    for w in row:
+        if w['x0'] - end > 30 and end > x:
+            break
+        end = max(end, w['x1'])
+    return end
+
+
+def place_after(layout, x_end, top, width, taken):
+    """Centre (in %) of a button placed just after x_end on the line at <top>, without covering other buttons."""
+    W, H = layout['W'], layout['H']
+    cx = x_end + 5 + width / 2
+    for (tx, ty, tw) in taken:
+        if abs(ty - top) < 14 and abs(tx - cx) < (tw + width) / 2 + 3:
+            cx = tx + (tw + width) / 2 + 4
+    if cx + width / 2 > W - 3:
+        return None
+    taken.append((cx, top, width))
+    return round(cx / W * 100, 1), round((top + 6) / H * 100, 1)
+
+
+def instruction_lines(layout, word):
+    """Lines that start with <word> (e.g. 'Listen'), as (x, top), top to bottom."""
+    return sorted(((w['x0'], w['top']) for w in layout['words'] if w['text'] == word), key=lambda p: p[1])
+
+
+def find_anchors(layout, acts):
+    """Activities whose letter isn't printed as text (e.g. 'I', 'Word Study', or a lone answer key):
+    use an instruction line without a letter, between the neighbouring letters or under the heading."""
+    letters = layout['letters']
+    free = [s for s in layout['starts'] if not any(abs(s[1] - y) < 12 for _, y in letters.values())]
+    for act in acts:
+        if act in letters or not free:
+            continue
+        lo, hi = -1, layout['H']
+        if len(act) == 1:
+            before = [y for k, (x, y) in letters.items() if len(k) == 1 and k < act]
+            after = [y for k, (x, y) in letters.items() if len(k) == 1 and k > act]
+            lo = max(before) if before else -1
+            hi = min(after) if after else layout['H']
+        else:
+            head = layout['headings'].get({'Word Study': 'Word', 'Word': 'Word', 'Writing Study': 'Writing', 'Writing': 'Writing'}.get(act, ''))
+            if head is not None:
+                lo = head
+                later = [v for v in layout['headings'].values() if v > head]
+                hi = min(later) if later else layout['H']
+        pick = next((s for s in free if lo < s[1] < hi), None) or (free[0] if len(act) == 1 or act == 'Key' else None)
+        if pick:
+            free.remove(pick)
+            letters[act] = (pick[0], pick[1] + 6)
+
+
+def build(answers, layouts, tracks=None, title_prefix='', videos=None, audio_files=None):
     hotspots = []
     boxes = 0
     for page in sorted(set(answers) | set(tracks or {}) | set(videos or {})):
         layout = layouts.get(page)
+        smart = bool(layout and layout.get('words'))
+        taken = []
         spare = 0
+        audio_n = 0
+
+        def stack():
+            nonlocal audio_n
+            pos = (5, 8 + audio_n * 7)
+            audio_n += 1
+            return pos
+
+        # Audio first: next to its printed track badge, else after a "Listen" line without a badge.
+        free_listen = []
+        if smart:
+            badge_rows = [b[2] for b in layout['badges'].values()]
+            free_listen = [(x, t) for x, t in instruction_lines(layout, 'Listen')
+                           if not any(abs(t - bt) < 8 for bt in badge_rows)]
+        for tr in (tracks or {}).get(page, []):
+            pos, label = None, tr
+            if smart and tr in layout['badges']:
+                bx0, bx1, btop, _ = layout['badges'][tr]
+                pos = place_after(layout, bx1, btop - 2, btn_w(''), taken)
+                label = ''
+            elif smart and free_listen:
+                x, t = free_listen.pop(0)
+                pos = place_after(layout, line_end(layout, x, t), t, btn_w(tr), taken)
+            pos = pos or stack()
+            f = (audio_files or {}).get(tr, f'audio/{tr}.mp3')
+            hotspots.append({'page': page, 'x': pos[0], 'y': pos[1], 'type': 'audio',
+                             'file': f, 'label': label, 'title': f'Track {tr}'})
+        for v in (videos or {}).get(page, []):
+            pos = None
+            if smart and layout['watch']:
+                x, t = layout['watch']
+                pos = place_after(layout, line_end(layout, x, t), t, btn_w('Video'), taken)
+            pos = pos or stack()
+            hotspots.append({'page': page, 'x': pos[0], 'y': pos[1], 'type': 'video',
+                             'file': f'video/{v}.mp4', 'label': 'Video', 'title': v.replace('-', ' ').title()})
+
+        if smart:
+            find_anchors(layout, [act for act, _ in answers.get(page, [])])
         for act, text in answers.get(page, []):
-            if not re.search(r'[A-Za-z✓✗?!]', text):
+            if not re.search(r'[A-Za-z0-9✓✗?!]', text):
                 continue  # the answer is a picture or a mark that the text can't show
+            pos = None
             if layout and act in layout['letters']:
                 lx, ly = layout['letters'][act]
-                x, y = round(max(2.5, (lx - 22) / layout['W'] * 100), 1), round((ly + 7) / layout['H'] * 100, 1)
-            else:
-                x, y = 95, 8 + spare * 7
+                if smart:
+                    rows = letter_rows(layout, lx, ly)
+                    label0 = act if len(act) == 1 else ({'Word Study': 'Word', 'Writing Study': 'Writing'}.get(act, act[:10]) if act else 'Key')
+                    # After the longest line, centred on the instruction; if that doesn't fit, after the last line.
+                    end = max(line_end(layout, lx + 5, r) for r in rows)
+                    pos = place_after(layout, end, sum(rows) / len(rows), btn_w(label0), taken)
+                    if not pos and len(rows) > 1:
+                        pos = place_after(layout, line_end(layout, lx + 5, rows[-1]), rows[-1] + 8, btn_w(label0), taken)
+                if not pos:
+                    pos = (round(max(2.5, (lx - 22) / layout['W'] * 100), 1), round((ly + 7) / layout['H'] * 100, 1))
+            if not pos:
+                pos = (95, 8 + spare * 7)
                 spare += 1
             label = act if len(act) == 1 else ({'Word Study': 'Word', 'Writing Study': 'Writing'}.get(act, act[:10]) if act else 'Key')
-            h = {'page': page, 'x': x, 'y': y, 'type': 'answer', 'label': label,
+            h = {'page': page, 'x': pos[0], 'y': pos[1], 'type': 'answer', 'label': label,
                  'title': f'{title_prefix} page {page} · {act}'.strip() if act else f'{title_prefix} page {page}'.strip(),
                  'text': text}
             # Answer boxes: only when the number of blanks matches the number of answers exactly.
@@ -290,16 +454,21 @@ def build(answers, layouts, tracks=None, title_prefix='', videos=None):
                 if 'fields' in h:
                     boxes += len(h['fields'])
             hotspots.append(h)
-        n = 0
-        for tr in (tracks or {}).get(page, []):
-            hotspots.append({'page': page, 'x': 5, 'y': 8 + n * 7, 'type': 'audio',
-                             'file': f'audio/{tr}.mp3', 'label': tr, 'title': f'Track {tr}'})
-            n += 1
-        for v in (videos or {}).get(page, []):
-            hotspots.append({'page': page, 'x': 5, 'y': 8 + n * 7, 'type': 'video',
-                             'file': f'video/{v}.mp4', 'label': 'Video', 'title': v.replace('-', ' ').title()})
-            n += 1
     return hotspots, boxes
+
+
+def audio_file_map(folder):
+    """{'1-02': 'audio/Unit_1/Track_1-02_Words.mp3'} for every mp3 under <folder> (the book's audio folder)."""
+    out = {}
+    if not folder or not os.path.isdir(folder):
+        return out
+    for root, _, files in os.walk(folder):
+        for f in files:
+            m = re.search(r'(\d-\d{2})', f)
+            if m and f.lower().endswith('.mp3'):
+                rel = os.path.relpath(os.path.join(root, f), os.path.dirname(folder.rstrip('/')))
+                out.setdefault(m.group(1), rel.replace(os.sep, '/'))
+    return out
 
 
 def video_pages(sb_text_pages):
@@ -314,8 +483,9 @@ def video_pages(sb_text_pages):
 def main():
     args = sys.argv[1:]
     opts = {}
-    while '--workbook' in args or '--student-book' in args or '--student-book-text' in args:
-        for key in ('--workbook', '--student-book', '--student-book-text'):
+    keys = ('--workbook', '--student-book', '--student-book-text', '--audio')
+    while any(k in args for k in keys):
+        for key in keys:
             if key in args:
                 i = args.index(key)
                 opts[key] = args[i + 1]
@@ -331,7 +501,8 @@ def main():
         ('Student Book', sb, tracks, videos, opts.get('--student-book'), 'SB'),
         ('Workbook', wb, None, None, opts.get('--workbook'), 'WB'),
     ):
-        hotspots, boxes = build(answers, page_layouts(pdf_path), tr, prefix, vids)
+        hotspots, boxes = build(answers, page_layouts(pdf_path), tr, prefix, vids,
+                                audio_file_map(opts.get('--audio')) if name == 'Student Book' else None)
         folder = os.path.join(out_dir, name)
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, 'book.json'), 'w', encoding='utf8') as f:

@@ -333,15 +333,16 @@ For the academy's own Bridging Course books, the answers are already in the Teac
 for every activity that has answers, and a sound button for every audio track the guide lists. Copy each `book.json` into the
 matching book folder on the NAS, replacing the old one, and refresh the book.
 
-- In the Workbook, each answer button sits next to its activity letter. Where the number of blanks matches the number of
-  answers, the button also gets answer boxes over the blanks (about 90 of the 149 activities). The rest show their answers
-  in the box at the bottom of the screen, and you can add boxes yourself.
+- Each answer button sits at the end of its activity's instruction line, each sound button right after the printed track
+  number, and each video button after "Watch the video". Where the number of blanks (or answer squares) matches the number
+  of answers, the button also gets answer boxes over them. The rest show their answers in the box at the bottom of the
+  screen, and you can add boxes yourself.
 - Pages that say "Watch the video" get a video button that expects `video/unit-1.mp4`, `video/unit-2.mp4`, and so on,
   in the Student Book's folder.
-- In the Student Book, the buttons are lined up along the edge of the page: answers on the right, sound on the left.
-  Drag them next to their activities.
-- The sound buttons expect the tracks in the book's `audio` folder, named by track number: `1-02.mp3`, `1-03.mp3`, and so on.
-  Until a track is there, its button is grey.
+- Sound buttons point at the tracks in the book's `audio` folder. Give the script that folder with `--audio` and it finds
+  each track by the number in its file name (for example `audio/Unit_1/Track_1-02_Words.mp3`). Without it, the buttons
+  expect `audio/1-02.mp3`, `audio/1-03.mp3`, and so on. Until a track is there, its button is grey.
+- Buttons grow and shrink with the page, so they cover the same part of the page on a laptop and on a smartboard.
 
 ### Doing it by hand in book.json
 
