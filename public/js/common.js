@@ -30,6 +30,7 @@ const ICONS = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   rewind: '<path d="M11 18l-7-6 7-6z"/><path d="M20 18l-7-6 7-6z"/>',
   logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
 };
 

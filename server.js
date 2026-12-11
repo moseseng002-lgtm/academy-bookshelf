@@ -276,7 +276,14 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
     ? { ...item, url: fileUrl(id, item.file), missing: !fs.existsSync(path.join(dir, ...String(item.file).split('/'))) }
     : item);
   // Answer buttons are for teachers only.
-  const visible = book.hotspots.filter((h) => req.role === 'teacher' || h.type !== 'answer');
+  // Answers are for teachers only. Students keep the empty answer boxes (to type in), without the answers.
+  const visible = req.role === 'teacher'
+    ? book.hotspots
+    : book.hotspots
+      .filter((h) => h.type !== 'answer' || (Array.isArray(h.fields) && h.fields.length))
+      .map((h) => (h.type === 'answer'
+        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh }) => ({ x, y, w, h: fh })) }
+        : h));
   res.json({
     siteName: SITE_NAME,
     role: req.role,
@@ -349,6 +356,13 @@ function cleanHotspot(h) {
     if (/^https?:\/\//i.test(url)) out.url = url;
   } else if (type === 'answer') {
     out.text = text(h.text, 4000);
+    // Answer boxes on the page: position and size in percent, and the answer that fills the box.
+    if (Array.isArray(h.fields)) {
+      out.fields = h.fields.slice(0, 80).map((f) => ({
+        x: num(f.x), y: num(f.y), w: Math.max(0.5, num(f.w)), h: Math.max(0.5, num(f.h)), text: text(f.text, 300),
+      }));
+      if (!out.fields.length) delete out.fields;
+    }
   } else {
     const file = text(h.file, 300).replace(/\\/g, '/');
     if (file && !file.split('/').some((p) => p === '..' || p === '' || isHiddenName(p))) out.file = file;

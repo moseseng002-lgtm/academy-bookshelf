@@ -163,7 +163,7 @@ def sb_pages_from_text(path):
         s = line.strip()
         m = re.match(r'^(\d+) .*Student Book$', s) or re.match(r'^Oxford Discover.*Student Book.* (\d+)$', s)
         if m:
-            um = re.search(r'Unit (\d+)', s)
+            um = re.search(r'Unit (\d+)', s) or re.search(r'Big Question (\d+)', s)
             pages[int(m.group(1))] = (int(um.group(1)) if um else 0, ''.join(buf))
             buf = []
     return pages
@@ -212,43 +212,103 @@ def audio_tracks(pdf):
     return result
 
 
-def letter_positions(pdf_path):
-    """{pdf_page: {letter: (x%, y%)}} for activity letters (bold single capital letters at size ~11)."""
+def page_layouts(pdf_path):
+    """For each PDF page: activity letters (bold capitals at size ~11) and blank lines (thin bars)."""
     if not pdf_path:
         return {}
     out = {}
     with pdfplumber.open(pdf_path) as pdf:
         for i, page in enumerate(pdf.pages):
-            found = {}
+            letters = {}
             for w in words(page):
                 if re.fullmatch(r'[A-N]', w['text']) and 'Bold' in w['fontname'] and 10 <= w['size'] <= 12.5:
-                    found.setdefault(w['text'], (w['x0'], w['top']))
-            out[i + 1] = {k: (round(max(2.5, (x - 22) / page.width * 100), 1), round((y + 7) / page.height * 100, 1))
-                          for k, (x, y) in found.items()}
+                    letters.setdefault(w['text'], (w['x0'], w['top']))
+            blanks = [(r['x0'], r['x1'], r['top']) for r in page.rects
+                      if r['height'] < 2 and 35 < r['width'] < page.width * 0.6 and r['top'] < page.height - 60]
+            blanks += [(l['x0'], l['x1'], l['top']) for l in page.lines
+                       if abs(l['top'] - l['bottom']) < 1.5 and 35 < l['x1'] - l['x0'] < page.width * 0.6 and l['top'] < page.height - 60]
+            # Small answer squares (for matching activities): bottom edge stored like a blank line.
+            squares = [(r['x0'], r['x1'], r['bottom']) for r in page.rects
+                       if 12 <= r['width'] <= 30 and 12 <= r['height'] <= 30 and abs(r['width'] - r['height']) < 4]
+            out[i + 1] = {'letters': letters, 'blanks': blanks, 'squares': squares, 'W': page.width, 'H': page.height}
     return out
 
 
-def build(answers, positions, tracks=None, title_prefix=''):
+def split_items(text):
+    """'1 family 2 friend' -> ['family', 'friend'] (same rule as the reader's box tool)."""
+    parts = [p.strip().rstrip('.;,') for p in re.split(r'(?:^|\s+)\d+[.)]?\s+', text)]
+    parts = [p for p in parts if p]
+    return parts or [text.strip()]
+
+
+def blanks_for(layout, letter, kind='blanks'):
+    """The blank lines (or answer squares) that belong to activity <letter>, in reading order."""
+    lx, ly = layout['letters'][letter]
+    others = [(x, y) for k, (x, y) in layout['letters'].items() if k != letter]
+    below_same_col = [y for x, y in others if abs(x - lx) < 40 and y > ly]
+    bottom = min(below_same_col) if below_same_col else layout['H']
+    right_cols = [x for x, y in others if x > lx + 100 and y < bottom and (y > ly - 200)]
+    right = min(right_cols) if right_cols else layout['W']
+    found = [b for b in layout[kind] if ly < b[2] < bottom and b[0] >= lx - 10 and b[1] <= right + 5]
+    found.sort(key=lambda b: (round(b[2] / 8), b[0]))
+    return found
+
+
+def build(answers, layouts, tracks=None, title_prefix='', videos=None):
     hotspots = []
-    for page in sorted(set(answers) | set(tracks or {})):
-        pos = positions.get(page, {})
+    boxes = 0
+    for page in sorted(set(answers) | set(tracks or {}) | set(videos or {})):
+        layout = layouts.get(page)
         spare = 0
         for act, text in answers.get(page, []):
-            if act in pos:
-                x, y = pos[act]
+            if not re.search(r'[A-Za-z✓✗?!]', text):
+                continue  # the answer is a picture or a mark that the text can't show
+            if layout and act in layout['letters']:
+                lx, ly = layout['letters'][act]
+                x, y = round(max(2.5, (lx - 22) / layout['W'] * 100), 1), round((ly + 7) / layout['H'] * 100, 1)
             else:
                 x, y = 95, 8 + spare * 7
                 spare += 1
-            if not re.search(r'[A-Za-z✓✗?!]', text):
-                continue  # the answer is a picture or a mark that the text can't show
             label = act if len(act) == 1 else ({'Word Study': 'Word', 'Writing Study': 'Writing'}.get(act, act[:10]) if act else 'Key')
-            hotspots.append({'page': page, 'x': x, 'y': y, 'type': 'answer', 'label': label,
-                             'title': f'{title_prefix} page {page} · {act}'.strip() if act else f'{title_prefix} page {page}'.strip(),
-                             'text': text})
-        for n, tr in enumerate((tracks or {}).get(page, [])):
+            h = {'page': page, 'x': x, 'y': y, 'type': 'answer', 'label': label,
+                 'title': f'{title_prefix} page {page} · {act}'.strip() if act else f'{title_prefix} page {page}'.strip(),
+                 'text': text}
+            # Answer boxes: only when the number of blanks matches the number of answers exactly.
+            if layout and act in layout['letters']:
+                items = split_items(text)
+                W, H = layout['W'], layout['H']
+                blanks = blanks_for(layout, act)
+                squares = blanks_for(layout, act, 'squares')
+                if len(items) > 1 and len(items) == len(blanks):
+                    h['fields'] = [{'x': round(b[0] / W * 100, 1), 'y': round((b[2] - 19) / H * 100, 1),
+                                    'w': round((b[1] - b[0]) / W * 100, 1), 'h': round(18 / H * 100, 1), 'text': it}
+                                   for b, it in zip(blanks, items)]
+                elif len(items) > 1 and len(items) == len(squares) and all(len(it) <= 3 for it in items):
+                    h['fields'] = [{'x': round(b[0] / W * 100, 1), 'y': round((b[2] - (b[1] - b[0])) / H * 100, 1),
+                                    'w': round((b[1] - b[0]) / W * 100, 1), 'h': round((b[1] - b[0]) / H * 100, 1), 'text': it}
+                                   for b, it in zip(squares, items)]
+                if 'fields' in h:
+                    boxes += len(h['fields'])
+            hotspots.append(h)
+        n = 0
+        for tr in (tracks or {}).get(page, []):
             hotspots.append({'page': page, 'x': 5, 'y': 8 + n * 7, 'type': 'audio',
                              'file': f'audio/{tr}.mp3', 'label': tr, 'title': f'Track {tr}'})
-    return hotspots
+            n += 1
+        for v in (videos or {}).get(page, []):
+            hotspots.append({'page': page, 'x': 5, 'y': 8 + n * 7, 'type': 'video',
+                             'file': f'video/{v}.mp4', 'label': 'Video', 'title': v.replace('-', ' ').title()})
+            n += 1
+    return hotspots, boxes
+
+
+def video_pages(sb_text_pages):
+    """Pages that say 'Watch the video' -> video/unit-N.mp4."""
+    out = {}
+    for p, (unit, text) in sb_text_pages.items():
+        if re.search(r'Watch the video', text) and unit:
+            out.setdefault(p, []).append(f'unit-{unit}')
+    return out
 
 
 def main():
@@ -266,11 +326,12 @@ def main():
         sb = sb_answers(tg, sb_text)
         wb = wb_answers(tg)
         tracks = audio_tracks(tg)
-    for name, answers, tr, pdf_path, prefix in (
-        ('Student Book', sb, tracks, opts.get('--student-book'), 'SB'),
-        ('Workbook', wb, None, opts.get('--workbook'), 'WB'),
+    videos = video_pages(sb_text)
+    for name, answers, tr, vids, pdf_path, prefix in (
+        ('Student Book', sb, tracks, videos, opts.get('--student-book'), 'SB'),
+        ('Workbook', wb, None, None, opts.get('--workbook'), 'WB'),
     ):
-        hotspots = build(answers, letter_positions(pdf_path), tr, prefix)
+        hotspots, boxes = build(answers, page_layouts(pdf_path), tr, prefix, vids)
         folder = os.path.join(out_dir, name)
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, 'book.json'), 'w', encoding='utf8') as f:
@@ -280,7 +341,7 @@ def main():
         kinds = {}
         for h in hotspots:
             kinds[h['type']] = kinds.get(h['type'], 0) + 1
-        print(f'{name}: {kinds} on {len({h["page"] for h in hotspots})} pages')
+        print(f'{name}: {kinds}, {boxes} answer boxes, on {len({h["page"] for h in hotspots})} pages')
 
 
 if __name__ == '__main__':

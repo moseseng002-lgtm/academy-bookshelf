@@ -195,3 +195,27 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .answer-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 18px; color: #2e9e4f; }
 .answer-text { white-space: pre-wrap; font-size: 26px; line-height: 1.5; font-weight: 600; }
 .answer-box .icon-btn:hover { background: #f1ede4; }
+
+/* Answer boxes on the page */
+.afield { pointer-events: auto; position: absolute; display: flex; align-items: center; border: 2px solid #1e66f5; border-radius: 4px; background: rgba(255,255,255,.85); color: #1e66f5; line-height: 1; overflow: hidden; }
+.afield input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--font); color: #1d2a44; padding: 0 .2em; outline: none; user-select: text; -webkit-user-select: text; }
+.afield .feye { flex: none; height: 100%; aspect-ratio: 1.3; border: 0; background: transparent; color: #1e66f5; display: grid; place-items: center; padding: 0; }
+.afield .feye svg.icon { width: 80%; height: 80%; }
+.afield.shown { border-style: solid; border-color: transparent; border-bottom-color: #1e66f5; background: rgba(255,255,255,.6); cursor: pointer; }
+.afield .ftext { flex: 1; padding: 0 .2em; font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--font); color: #d0182b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reader:not(.fielding) .afield:not(.shown):not(:focus-within) { border-style: dashed; }
+.reader.drawing .afield { pointer-events: none; }
+.afield.editing { border: 2px dashed #ffb300; background: rgba(255,225,77,.25); cursor: move; touch-action: none; }
+.afield.editing.selected { border-style: solid; box-shadow: 0 0 0 3px rgba(255,179,0,.5); }
+.afield.ghost { pointer-events: none; }
+.afield .fdel { position: absolute; top: -12px; right: -12px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; background: #d0182b; color: #fff; display: grid; place-items: center; padding: 0; }
+.afield .fdel svg.icon { width: 14px; height: 14px; stroke-width: 3; }
+.afield.editing { overflow: visible; }
+.afield .fresize { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; background: #ffb300; border-radius: 3px; cursor: nwse-resize; }
+.reader.fielding .page { cursor: crosshair; }
+.reader.fielding .page .layer { pointer-events: none; }
+.field-bar { position: absolute; z-index: 42; left: 50%; top: 12px; transform: translateX(-50%); width: min(720px, calc(100% - 24px)); background: #fff; color: var(--navy); border-radius: 16px; box-shadow: 0 12px 30px rgba(0,0,0,.35); padding: 12px 14px; border-top: 6px solid #ffb300; }
+.fb-row { display: flex; gap: 10px; align-items: center; }
+.fb-row label { font-weight: 700; white-space: nowrap; }
+.fb-row input { flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 10px; border-radius: 10px; border: 2px solid var(--line); user-select: text; -webkit-user-select: text; }
+.fb-hint { color: var(--muted); font-size: 14px; margin-top: 6px; }
