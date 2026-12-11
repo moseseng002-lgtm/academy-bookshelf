@@ -272,9 +272,13 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
   if (!book) return res.status(404).json({ error: 'Book not found.' });
 
   const dir = path.join(LIBRARY_DIR, id);
-  const withUrl = (item) => (item.file
-    ? { ...item, url: fileUrl(id, item.file), missing: !fs.existsSync(path.join(dir, ...String(item.file).split('/'))) }
-    : item);
+  const exists = (file) => fs.existsSync(path.join(dir, ...String(file).split('/')));
+  const withUrl = (item) => {
+    let out = item.file ? { ...item, url: fileUrl(id, item.file), missing: !exists(item.file) } : item;
+    // A sound button can also have a read-along video (shown as a "Video" button in the player).
+    if (out.video && exists(out.video)) out = { ...out, videoUrl: fileUrl(id, out.video) };
+    return out;
+  };
   // Answer buttons are for teachers only.
   // Answers are for teachers only. Students keep the empty answer boxes (to type in), without the answers.
   const visible = req.role === 'teacher'
@@ -282,7 +286,7 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
     : book.hotspots
       .filter((h) => h.type !== 'answer' || (Array.isArray(h.fields) && h.fields.length))
       .map((h) => (h.type === 'answer'
-        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh }) => ({ x, y, w, h: fh })) }
+        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh, kind }) => ({ x, y, w, h: fh, ...(kind ? { kind } : {}) })) }
         : h));
   res.json({
     siteName: SITE_NAME,
@@ -360,12 +364,22 @@ function cleanHotspot(h) {
     if (Array.isArray(h.fields)) {
       out.fields = h.fields.slice(0, 80).map((f) => ({
         x: num(f.x), y: num(f.y), w: Math.max(0.5, num(f.w)), h: Math.max(0.5, num(f.h)), text: text(f.text, 300),
+        ...(['tick', 'circle'].includes(f.kind) ? { kind: f.kind } : {}),
       }));
       if (!out.fields.length) delete out.fields;
     }
+    // Matching activities: lines to draw when the answers are shown (x1, y1 to x2, y2 in percent).
+    if (Array.isArray(h.lines)) {
+      out.lines = h.lines.slice(0, 40).map((l) => ({ x1: num(l.x1), y1: num(l.y1), x2: num(l.x2), y2: num(l.y2) }));
+      if (!out.lines.length) delete out.lines;
+    }
   } else {
-    const file = text(h.file, 300).replace(/\\/g, '/');
-    if (file && !file.split('/').some((p) => p === '..' || p === '' || isHiddenName(p))) out.file = file;
+    const safe = (v) => {
+      const f = text(v, 300).replace(/\\/g, '/');
+      return f && !f.split('/').some((p) => p === '..' || p === '' || isHiddenName(p)) ? f : '';
+    };
+    if (safe(h.file)) out.file = safe(h.file);
+    if (type === 'audio' && safe(h.video)) out.video = safe(h.video);
   }
   if (text(h.label, 20)) out.label = text(h.label, 20);
   if (text(h.title, 120)) out.title = text(h.title, 120);

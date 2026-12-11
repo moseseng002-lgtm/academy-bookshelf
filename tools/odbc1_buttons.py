@@ -215,6 +215,131 @@ def audio_tracks(pdf):
     return result
 
 
+def find_blanks(page, ws):
+    """Write-on lines: thin horizontal bars or lines (x0, x1, top). Leaves out underlines under words,
+    strikethroughs, printed example answers, heading rules, and very wide rules."""
+    W, H = page.width, page.height
+    cand = [(r['x0'], r['x1'], r['top']) for r in page.rects if r['height'] < 2 and 18 <= r['width'] < W - 60]
+    cand += [(l['x0'], l['x1'], l['top']) for l in page.lines
+             if abs(l['top'] - l['bottom']) < 1.5 and 18 <= l['x1'] - l['x0'] < W - 60]
+    cand += [(c['x0'], c['x1'], c['top']) for c in page.curves
+             if c.get('stroke') and c['bottom'] - c['top'] < 1 and 30 <= c['x1'] - c['x0'] < W - 60]
+    # Table borders: thin vertical bars. A horizontal bar that meets one at its end is a table rule, not a blank.
+    verts = [(r['x0'], r['top'], r['bottom']) for r in page.rects if r['width'] < 2 and r['height'] > 10]
+    verts += [(l['x0'], l['top'], l['bottom']) for l in page.lines if abs(l['x1'] - l['x0']) < 1.5 and l['bottom'] - l['top'] > 10]
+    out, examples = [], []
+    for x0, x1, y in sorted(cand, key=lambda b: (b[2], b[0])):
+        if y > H - 60 or y < 40:
+            continue
+        if any(min(abs(vx - x0), abs(vx - x1)) < 2.5 and vt - 2.5 < y < vb + 2.5 for vx, vt, vb in verts):
+            continue
+        on_it = [w for w in ws if w['x0'] < x1 - 3 and w['x1'] > x0 + 3
+                 and (w['bottom'] - 6 < y < w['bottom'] + 3 or w['top'] + 3 < y < w['bottom'] - 3)]
+        if on_it:
+            if any('Caveat' in w['fontname'] for w in on_it) and not any(abs(y - e[2]) < 2.5 and abs(x0 - e[0]) < 3 for e in examples):
+                examples.append((x0, x1, y))  # a printed example answer in handwriting
+            continue  # text sits on it or runs through it
+        if any(w['size'] >= 15 and -2 <= x0 - w['x1'] < 30 and w['top'] - 6 < y < w['bottom'] + 6 for w in ws):
+            continue  # the rule after a heading
+        if any(x0 < (w['x0'] + w['x1']) / 2 < x1 and y - 15 < (w['top'] + w['bottom']) / 2 < y - 1 for w in ws):
+            continue  # words just above it: a table rule or a line under printed text, not a space to write on
+        if any(abs(y - o[2]) < 2.5 and min(x1, o[1]) - max(x0, o[0]) > 0.5 * min(x1 - x0, o[1] - o[0]) for o in out):
+            continue  # the same line drawn twice
+        out.append((x0, x1, y))
+    # Empty white boxes to write in (e.g. a family tree); one with handwriting in it is the example.
+    for r in page.rects:
+        col = r.get('non_stroking_color')
+        if r.get('fill') and not r.get('stroke') and 16 <= r['height'] <= 30 and 40 <= r['width'] <= 260 \
+                and isinstance(col, (list, tuple)) and len(col) == 3 and min(col) > 0.97:
+            inside = [w for w in ws if r['x0'] < (w['x0'] + w['x1']) / 2 < r['x1'] and r['top'] < (w['top'] + w['bottom']) / 2 < r['bottom']]
+            box = (r['x0'] + 2, r['x1'] - 2, r['bottom'] - 3)
+            if any('Caveat' in w['fontname'] for w in inside):
+                examples.append(box)
+            elif all(w['text'].isdigit() for w in inside):
+                out.append(box + (r['height'] - 6,))
+    # Lines close together (writing lines): make each box only as tall as the gap to the line above.
+    sized = []
+    for b in out:
+        if len(b) == 4:
+            sized.append(b)
+            continue
+        x0, x1, y = b
+        above = [o[2] for o in out if o[2] < y - 1 and min(x1, o[1]) - max(x0, o[0]) > 10]
+        gap = y - max(above) if above else 99
+        sized.append((x0, x1, y, round(max(9, min(18, gap - 2)), 1)))
+    out = sized
+    if len(out) > 45 or any(w['text'] == 'Contents' and w['size'] >= 15 for w in ws):
+        return [], [], []  # a table of contents, not an activity page
+    return out, examples, table_cells(page, ws, verts)
+
+
+def table_cells(page, ws, verts):
+    """Empty cells of tables (charts to fill in), as (x0, x1, bottom, top) like the answer squares."""
+    hors = sorted({(round(r['x0'], 1), round(r['x1'], 1), round(r['top'], 1)) for r in page.rects
+                   if r['height'] < 2 and r['width'] > 30}, key=lambda h: (h[2], h[0]))
+    cells = []
+    for x0, x1, y in hors:
+        left = [v for v in verts if abs(v[0] - x0) < 2.5 and v[1] - 2.5 < y < v[2]]
+        right = [v for v in verts if abs(v[0] - x1) < 2.5 and v[1] - 2.5 < y < v[2]]
+        if not left or not right:
+            continue
+        below = [h[2] for h in hors if h[2] > y + 8 and abs(h[0] - x0) < 3 and abs(h[1] - x1) < 3]
+        if not below:
+            continue
+        y2 = min(below)
+        if any(x0 < (w['x0'] + w['x1']) / 2 < x1 and y < (w['top'] + w['bottom']) / 2 < y2 for w in ws):
+            continue  # a label or heading cell
+        if y2 - y > 120 or x1 - x0 < 30:
+            continue  # a picture frame, not a cell to write in
+        cells.append((x0 + 3, x1 - 3, y2 - 3, y + 3))
+    return cells
+
+
+PAIRS = {('yes', 'no'), ('true', 'false'), ('t', 'f')}
+
+
+def clean_word(t):
+    return re.sub(r'^[^\w\']+|[^\w\']+$', '', t).lower()
+
+
+def option_groups(ws):
+    """Words to circle: "Yes No" / "True False" pairs on one line, and choices split by "/" ("Do / Does").
+    Each group is (x0, x1, top, [words])."""
+    groups = []
+    rows = {}
+    for w in ws:
+        rows.setdefault(round(w['top'] / 3), []).append(w)
+    for row in rows.values():
+        row.sort(key=lambda w: w['x0'])
+        for a, b in zip(row, row[1:]):
+            if (clean_word(a['text']), clean_word(b['text'])) in PAIRS and 0 < b['x0'] - a['x1'] < 80:
+                groups.append((a['x0'], b['x1'], a['top'], (a, b), 'pair'))
+        k = 0
+        while k < len(row):
+            if row[k]['text'] in ('/', '·') and 0 < k < len(row) - 1:
+                opts = [row[k - 1], row[k + 1]]
+                j = k + 2
+                while j + 1 < len(row) and row[j]['text'] == row[k]['text']:
+                    opts.append(row[j + 1])
+                    j += 2
+                groups.append((opts[0]['x0'], opts[-1]['x1'], opts[0]['top'], tuple(opts), row[k]['text']))
+                k = j
+            else:
+                k += 1
+    groups.sort(key=lambda g: (round(g[2] / 5), g[0]))
+    # Groups are kept as (x0, x1, top, n); the words are in OPTION_WORDS[n] (dicts can't go in a set).
+    out = []
+    for x0, x1, top, words_, sep in groups:
+        OPTION_WORDS.append(words_)
+        OPTION_WORDS_SEP.append(sep)
+        out.append((x0, x1, top, len(OPTION_WORDS) - 1))
+    return out
+
+
+OPTION_WORDS = []
+OPTION_WORDS_SEP = []
+
+
 def page_layouts(pdf_path):
     """For each PDF page: activity letters (bold capitals at size ~11) and blank lines (thin bars)."""
     if not pdf_path:
@@ -229,21 +354,34 @@ def page_layouts(pdf_path):
                 joined = nxt and abs(nxt['top'] - w['top']) < 3 and 0 <= nxt['x0'] - w['x1'] < 6  # "A Busy Spider" is a title, not a badge
                 if re.fullmatch(r'[A-N]', w['text']) and 'Bold' in w['fontname'] and 10 <= w['size'] <= 12.5 and not joined:
                     letters.setdefault(w['text'], (w['x0'], w['top']))
-            blanks = [(r['x0'], r['x1'], r['top']) for r in page.rects
-                      if r['height'] < 2 and 35 < r['width'] < page.width * 0.6 and r['top'] < page.height - 60]
-            blanks += [(l['x0'], l['x1'], l['top']) for l in page.lines
-                       if abs(l['top'] - l['bottom']) < 1.5 and 35 < l['x1'] - l['x0'] < page.width * 0.6 and l['top'] < page.height - 60]
+            blanks, examples, cells = find_blanks(page, ws)
             # Small answer squares (for matching activities): bottom edge stored like a blank line.
-            squares = [(r['x0'], r['x1'], r['bottom']) for r in page.rects
-                       if 12 <= r['width'] <= 30 and 12 <= r['height'] <= 30 and abs(r['width'] - r['height']) < 4]
+            squares = [(r['x0'], r['x1'], r['bottom'], r['top']) for r in page.rects
+                       if r.get('stroke') and 7 <= r['width'] <= 30 and 7 <= r['height'] <= 30 and abs(r['width'] - r['height']) < 4]
             # Answer squares drawn as outlined rounded boxes (curves with a dark outline).
             for c in page.curves:
                 w, h = c['x1'] - c['x0'], c['bottom'] - c['top']
-                if c.get('stroke') and 14 <= w <= 34 and 14 <= h <= 34 and abs(w - h) < 8 and len(c['pts']) <= 26 \
+                if c.get('stroke') and 7 <= w <= 34 and 7 <= h <= 34 and abs(w - h) < 8 and len(c['pts']) <= 26 \
                         and c['top'] < page.height - 60:  # rounded boxes, not drawings
-                    sq = (c['x0'], c['x1'], c['bottom'])
+                    sq = (c['x0'], c['x1'], c['bottom'], c['top'])
                     if not any(abs(sq[0] - o[0]) < 3 and abs(sq[2] - o[2]) < 3 for o in squares):
                         squares.append(sq)
+            # A square with a word inside is a letter or number badge (or a printed example), not an answer square.
+            inside = lambda q: [w for w in ws if q[0] - 1 < (w['x0'] + w['x1']) / 2 < q[1] + 1
+                                and q[3] - 1 < (w['top'] + w['bottom']) / 2 < q[2] + 1]
+            examples += [q for q in squares if any('Caveat' in w['fontname'] or w['text'] in ('✓', '✗') for w in inside(q))]
+            squares = [q for q in squares if not inside(q)]
+            options = option_groups(ws)
+            # Matching activities: the dots to join, and the number (1, 2...) and letter (a, b...) labels.
+            dots = []
+            for c in page.curves:
+                w, h = c['x1'] - c['x0'], c['bottom'] - c['top']
+                if c.get('fill') and not c.get('stroke') and 5 <= w <= 9 and abs(w - h) < 1.5 and len(c['pts']) >= 12:
+                    d = ((c['x0'] + c['x1']) / 2, (c['top'] + c['bottom']) / 2)
+                    if not any(abs(d[0] - o[0]) < 2 and abs(d[1] - o[1]) < 2 for o in dots):
+                        dots.append(d)
+            labels = [(w['text'], (w['x0'] + w['x1']) / 2, (w['top'] + w['bottom']) / 2) for w in ws
+                      if re.fullmatch(r'[1-9]|[a-h]', w['text']) and 'Bold' in w['fontname']]
             # Track numbers printed in the little headphone badges, e.g. "1-50".
             badges = {}
             for w in ws:
@@ -270,8 +408,8 @@ def page_layouts(pdf_path):
             for k, w in enumerate(ws[:-1]):
                 if w['size'] >= 16 and w['text'] in ('Word', 'Writing') and ws[k + 1]['text'] == 'Study':
                     headings.setdefault(w['text'], w['top'])
-            out[i + 1] = {'letters': letters, 'blanks': blanks, 'squares': squares, 'W': page.width, 'H': page.height,
-                          'words': ws, 'badges': badges, 'watch': watch, 'starts': starts, 'headings': headings}
+            out[i + 1] = {'letters': letters, 'blanks': blanks, 'squares': squares, 'examples': examples, 'cells': cells, 'W': page.width, 'H': page.height,
+                          'words': ws, 'badges': badges, 'watch': watch, 'options': options, 'dots': dots, 'labels': labels, 'starts': starts, 'headings': headings}
     return out
 
 
@@ -285,17 +423,188 @@ def split_items(text):
     return parts or [text.strip()]
 
 
-def blanks_for(layout, letter, kind='blanks'):
-    """The blank lines (or answer squares) that belong to activity <letter>, in reading order."""
+def region(layout, letter):
+    """(left, right, top, bottom) of the part of the page that belongs to activity <letter>."""
     lx, ly = layout['letters'][letter]
     others = [(x, y) for k, (x, y) in layout['letters'].items() if k != letter]
     below_same_col = [y for x, y in others if abs(x - lx) < 40 and y > ly]
     bottom = min(below_same_col) if below_same_col else layout['H']
     right_cols = [x for x, y in others if x > lx + 100 and y < bottom and (y > ly - 200)]
     right = min(right_cols) if right_cols else layout['W']
-    found = [b for b in layout[kind] if ly < b[2] < bottom and b[0] >= lx - 10 and b[1] <= right + 5]
+    return lx - 10, right + 5, ly, bottom
+
+
+def blanks_for(layout, letter, kind='blanks'):
+    """The blank lines (or answer squares, examples, word choices) that belong to activity <letter>, in reading order."""
+    left, right, top, bottom = region(layout, letter)
+    found = [b for b in layout[kind] if top < b[2] < bottom and b[0] >= left and b[1] <= right]
     found.sort(key=lambda b: (round(b[2] / 8), b[0]))
     return found
+
+
+def blank_field(b, W, H, text):
+    h = b[3] if len(b) > 3 else 18  # the box height: 18pt, less where lines are close together
+    return {'x': round(b[0] / W * 100, 1), 'y': round((b[2] - h - 1) / H * 100, 1),
+            'w': round((b[1] - b[0]) / W * 100, 1), 'h': round(h / H * 100, 1), 'text': text}
+
+
+def square_field(b, W, H, text):
+    return {'x': round(b[0] / W * 100, 1), 'y': round(b[3] / H * 100, 1),
+            'w': round((b[1] - b[0]) / W * 100, 1), 'h': round((b[2] - b[3]) / H * 100, 1), 'text': text}
+
+
+def rows_of(blanks):
+    rows = []
+    for b in blanks:
+        if rows and abs(rows[-1][0][2] - b[2]) < 5:
+            rows[-1].append(b)
+        else:
+            rows.append([b])
+    return rows
+
+
+def match_fields(layout, act, items, used):
+    """Put the answers into the activity's blanks. Returns the boxes, or [] when they can't be matched."""
+    W, H = layout['W'], layout['H']
+    blanks = [b for b in blanks_for(layout, act) if b not in used]
+    squares = [b for b in blanks_for(layout, act, 'squares') if b not in used]
+    fields = []
+    # The answer key usually includes the example that is already printed on the page: skip it.
+    k = len(blanks_for(layout, act, 'examples'))
+    exs = blanks_for(layout, act, 'examples')
+    if exs and blanks and len(items) == len(blanks) + len(exs):
+        # The example sits somewhere among the blanks: line the answers up with all of them, then skip it.
+        allb = sorted(blanks + exs, key=lambda b: (round(b[2] / 8), b[0]))
+        pairs = [(b, it) for b, it in zip(allb, items) if b in blanks]
+        blanks = [b for b, _ in pairs]
+        items = [it for _, it in pairs]
+    elif k and len(items) > k and len(items) - k in (len(blanks), len(rows_of(blanks)), len(squares)):
+        items = items[k:]
+    tick_set = re.match(r'^✓\s*(\d+(?:\s*(?:,|and)\s*\d+)*)$', ' '.join(items))
+    all_groups = [g for g in blanks_for(layout, act, 'options') if g not in used]
+    circles = [g for g in all_groups if OPTION_WORDS_SEP[g[3]] != '·']
+    if len(items) != len(circles):  # "Circle the odd one out": choices split by dots
+        circles = [g for g in all_groups if OPTION_WORDS_SEP[g[3]] == '·']
+    if squares and all(it in ('✓', '✗') for it in items) and len(items) == len(squares):
+        fields = [(b, tick_field(b, W, H, it)) for b, it in zip(squares, items)]
+    elif squares and tick_set:
+        picked = {int(n) for n in re.findall(r'\d+', tick_set.group(1))}
+        if max(picked) <= len(squares):
+            fields = [(b, tick_field(b, W, H, '✓' if n + 1 in picked else '')) for n, b in enumerate(squares)]
+    elif circles and len(items) == len(circles):
+        hits = 0
+        for g, it in zip(circles, items):
+            want = clean_word(it.split()[0]) if it.split() else ''
+            for n, w in enumerate(OPTION_WORDS[g[3]]):
+                right = clean_word(w['text']) == want
+                hits += right
+                fields.append((g if n == 0 else None, circle_field(w, W, H, w['text'] if right else '')))
+        if hits < 0.75 * len(items):
+            fields = []
+    if fields:
+        pass
+    elif blanks and len(items) == len(blanks):
+        fields = [(b, blank_field(b, W, H, it)) for b, it in zip(blanks, items)]
+    elif squares and len(items) == len(squares) and all(len(it) <= 3 for it in items):
+        fields = [(b, square_field(b, W, H, it)) for b, it in zip(squares, items)]
+    elif blanks and len(items) > 1:
+        # One numbered item per row, with one or more blanks in the row ("I ___ in ___.").
+        rows = rows_of(blanks)
+        if len(rows) == len(items):
+            for row, it in zip(rows, items):
+                parts = [p.strip() for p in re.split(r'\s*(?:/|;|,|\.\.\.|…)\s*', it) if p.strip()]
+                if len(row) == 1:
+                    fields.append((row[0], blank_field(row[0], W, H, it)))
+                elif len(parts) == len(row):
+                    fields += [(b, blank_field(b, W, H, p)) for b, p in zip(row, parts)]
+                else:  # the whole answer in the first blank; the rest stay free to write in
+                    fields.append((row[0], blank_field(row[0], W, H, it)))
+                    fields += [(b, blank_field(b, W, H, '')) for b in row[1:]]
+    for b, _ in fields:
+        if b is not None:
+            used.add(b)
+    return [f for _, f in fields]
+
+
+def tick_field(b, W, H, text):
+    f = square_field(b, W, H, text)
+    f['kind'] = 'tick'
+    return f
+
+
+def circle_field(w, W, H, text):
+    px, py = 6, 3
+    return {'x': round((w['x0'] - px) / W * 100, 1), 'y': round((w['top'] - py) / H * 100, 1),
+            'w': round((w['x1'] - w['x0'] + 2 * px) / W * 100, 1), 'h': round((w['bottom'] - w['top'] + 2 * py) / H * 100, 1),
+            'text': text, 'kind': 'circle'}
+
+
+def match_lines(layout, act, items):
+    """Matching activities ("1 c 2 e..."): a line from the dot by each number to the dot by its letter."""
+    if not items or not all(re.fullmatch(r'[a-h]', it) for it in items) or not layout['dots']:
+        return []
+    x0, x1, top, bottom = region(layout, act)
+    dots = [d for d in layout['dots'] if x0 <= d[0] <= x1 and top < d[1] < bottom]
+    labels = {t: (x, y) for t, x, y in layout['labels'] if x0 <= x <= x1 and top < y < bottom}
+
+    def nearest(label, free):
+        if label not in labels:
+            return None
+        lx, ly = labels[label]
+        best = min(free, key=lambda d: abs(d[0] - lx) * 2 + abs(d[1] - ly), default=None)
+        if best and abs(best[0] - lx) < 40 and abs(best[1] - ly) < 130:
+            return best
+        return None
+
+    free = list(dots)
+    ends = []
+    for n, it in enumerate(items, 1):
+        a = nearest(str(n), free)
+        if not a:
+            return []
+        free.remove(a)
+        ends.append([a, it])
+    for e in ends:
+        b = nearest(e[1], free)
+        if not b:
+            return []
+        free.remove(b)
+        e[1] = b
+    W, H = layout['W'], layout['H']
+    return [{'x1': round(a[0] / W * 100, 1), 'y1': round(a[1] / H * 100, 1),
+             'x2': round(b[0] / W * 100, 1), 'y2': round(b[1] / H * 100, 1)} for a, b in ends]
+
+
+def is_pair(g):
+    ws_ = OPTION_WORDS[g[3]]
+    return len(ws_) == 2 and (clean_word(ws_[0]['text']), clean_word(ws_[1]['text'])) in PAIRS
+
+
+def write_in_groups(layout, page, used, prefix):
+    """Write-in boxes (no answer) for blanks and answer squares that no answer was matched to, one group per activity."""
+    W, H = layout['W'], layout['H']
+    groups = []
+
+    def add(name, blanks, squares, opts=(), cells=()):
+        fields = [blank_field(b, W, H, '') for b in blanks] + [square_field(c, W, H, '') for c in cells]
+        fields += [tick_field(b, W, H, '') if b[1] - b[0] < 14 else square_field(b, W, H, '') for b in squares]
+        fields += [circle_field(w, W, H, '') for g in opts for w in OPTION_WORDS[g[3]]]
+        for b in blanks + squares + list(opts) + list(cells):
+            used.add(b)
+        if fields:
+            f0 = fields[0]
+            groups.append({'page': page, 'x': round(max(2, f0['x'] - 3), 1), 'y': round(f0['y'] + f0['h'] / 2, 1),
+                           'type': 'answer', 'label': '', 'title': f'{prefix} page {page} · {name} write-in'.strip(),
+                           'text': '', 'fields': fields})
+
+    for letter in sorted(layout['letters'], key=lambda k: layout['letters'][k][1]):
+        add(letter, [b for b in blanks_for(layout, letter) if b not in used],
+            [b for b in blanks_for(layout, letter, 'squares') if b not in used],
+            [g for g in blanks_for(layout, letter, 'options') if g not in used and is_pair(g)],
+            [c for c in blanks_for(layout, letter, 'cells') if c not in used])
+    add('page', [b for b in layout['blanks'] if b not in used], [b for b in layout['squares'] if b not in used],
+        [g for g in layout['options'] if g not in used and is_pair(g)], [c for c in layout['cells'] if c not in used])
+    return groups
 
 
 def btn_w(label):
@@ -371,8 +680,11 @@ def find_anchors(layout, acts):
 def build(answers, layouts, tracks=None, title_prefix='', videos=None, audio_files=None):
     hotspots = []
     boxes = 0
-    for page in sorted(set(answers) | set(tracks or {}) | set(videos or {})):
+    write_ins = [0]
+    n_lines = [0]
+    for page in sorted(set(answers) | set(tracks or {}) | set(videos or {}) | set(layouts)):
         layout = layouts.get(page)
+        used = set()
         smart = bool(layout and layout.get('words'))
         taken = []
         spare = 0
@@ -401,8 +713,10 @@ def build(answers, layouts, tracks=None, title_prefix='', videos=None, audio_fil
                 pos = place_after(layout, line_end(layout, x, t), t, btn_w(tr), taken)
             pos = pos or stack()
             f = (audio_files or {}).get(tr, f'audio/{tr}.mp3')
-            hotspots.append({'page': page, 'x': pos[0], 'y': pos[1], 'type': 'audio',
-                             'file': f, 'label': label, 'title': f'Track {tr}'})
+            hs = {'page': page, 'x': pos[0], 'y': pos[1], 'type': 'audio', 'file': f, 'label': label, 'title': f'Track {tr}'}
+            if tr in (READ_ALONG or {}):
+                hs['video'] = READ_ALONG[tr]
+            hotspots.append(hs)
         for v in (videos or {}).get(page, []):
             pos = None
             if smart and layout['watch']:
@@ -437,36 +751,46 @@ def build(answers, layouts, tracks=None, title_prefix='', videos=None, audio_fil
             h = {'page': page, 'x': pos[0], 'y': pos[1], 'type': 'answer', 'label': label,
                  'title': f'{title_prefix} page {page} · {act}'.strip() if act else f'{title_prefix} page {page}'.strip(),
                  'text': text}
-            # Answer boxes: only when the number of blanks matches the number of answers exactly.
+            # Answer boxes over the activity's blanks (or answer squares), when the answers can be matched to them.
             if layout and act in layout['letters']:
-                items = split_items(text)
-                W, H = layout['W'], layout['H']
-                blanks = blanks_for(layout, act)
-                squares = blanks_for(layout, act, 'squares')
-                if len(items) > 1 and len(items) == len(blanks):
-                    h['fields'] = [{'x': round(b[0] / W * 100, 1), 'y': round((b[2] - 19) / H * 100, 1),
-                                    'w': round((b[1] - b[0]) / W * 100, 1), 'h': round(18 / H * 100, 1), 'text': it}
-                                   for b, it in zip(blanks, items)]
-                elif len(items) > 1 and len(items) == len(squares) and all(len(it) <= 3 for it in items):
-                    h['fields'] = [{'x': round(b[0] / W * 100, 1), 'y': round((b[2] - (b[1] - b[0])) / H * 100, 1),
-                                    'w': round((b[1] - b[0]) / W * 100, 1), 'h': round((b[1] - b[0]) / H * 100, 1), 'text': it}
-                                   for b, it in zip(squares, items)]
-                if 'fields' in h:
-                    boxes += len(h['fields'])
+                lines = match_lines(layout, act, split_items(text))
+                if lines:
+                    h['lines'] = lines
+                    n_lines[0] += 1
+                fields = match_fields(layout, act, split_items(text), used)
+                if fields:
+                    h['fields'] = fields
+                    boxes += len(fields)
             hotspots.append(h)
+        # Every blank left over gets a write-in box with no answer (students' own answers, examples...).
+        if layout:
+            extra = write_in_groups(layout, page, used, title_prefix)
+            boxes += sum(len(g['fields']) for g in extra)
+            write_ins[0] += sum(len(g['fields']) for g in extra)
+            hotspots.extend(extra)
+    kinds = {}
+    for h in hotspots:
+        for f in h.get('fields', []):
+            kinds[f.get('kind', 'text')] = kinds.get(f.get('kind', 'text'), 0) + 1
+    print(f'  boxes by kind {kinds}; {write_ins[0]} are write-in only (no answer); {n_lines[0]} matching activities with lines')
     return hotspots, boxes
 
 
-def audio_file_map(folder):
-    """{'1-02': 'audio/Unit_1/Track_1-02_Words.mp3'} for every mp3 under <folder> (the book's audio folder)."""
+READ_ALONG = {}
+BOOK_DIR = None
+
+
+def audio_file_map(folder, ext='.mp3'):
+    """{'1-02': 'audio/Unit_1/Track_1-02_Words.mp3'} for every file under <folder>, by the track number in its name.
+    <folder> is inside the book folder; the paths returned are relative to the book folder."""
     out = {}
     if not folder or not os.path.isdir(folder):
         return out
     for root, _, files in os.walk(folder):
         for f in files:
             m = re.search(r'(\d-\d{2})', f)
-            if m and f.lower().endswith('.mp3'):
-                rel = os.path.relpath(os.path.join(root, f), os.path.dirname(folder.rstrip('/')))
+            if m and f.lower().endswith(ext):
+                rel = os.path.relpath(os.path.join(root, f), BOOK_DIR or os.path.dirname(folder.rstrip('/')))
                 out.setdefault(m.group(1), rel.replace(os.sep, '/'))
     return out
 
@@ -483,7 +807,7 @@ def video_pages(sb_text_pages):
 def main():
     args = sys.argv[1:]
     opts = {}
-    keys = ('--workbook', '--student-book', '--student-book-text', '--audio')
+    keys = ('--workbook', '--student-book', '--student-book-text', '--audio', '--read-along')
     while any(k in args for k in keys):
         for key in keys:
             if key in args:
@@ -491,6 +815,12 @@ def main():
                 opts[key] = args[i + 1]
                 del args[i:i + 2]
     tg_path, out_dir = args
+    # Read-along videos (one per track, e.g. video/read-along/U1_1-02_Words.mp4) open from the audio player.
+    global BOOK_DIR
+    if opts.get('--audio'):
+        BOOK_DIR = os.path.dirname(opts['--audio'].rstrip('/'))  # the Student Book's folder
+    rel = audio_file_map(opts.get('--read-along'), '.mp4')
+    READ_ALONG.update(rel)
     with pdfplumber.open(tg_path) as tg:
         sb_text = sb_pages_from_text(opts.get('--student-book-text'))
         sb = sb_answers(tg, sb_text)

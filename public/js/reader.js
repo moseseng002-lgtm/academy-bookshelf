@@ -212,9 +212,12 @@ function fillLayer(view) {
   for (const h of book.hotspots.filter((x) => Number(x.page) === view.n)) {
     const type = ['video', 'link', 'answer'].includes(h.type) ? h.type : 'audio';
     if (type === 'answer' && Array.isArray(h.fields)) h.fields.forEach((f, i) => view.layer.appendChild(makeField(view, h, f, i)));
+    if (type === 'answer' && Array.isArray(h.lines) && h._linesShown) view.layer.appendChild(makeLines(h));
     if (h.locked) continue; // students: answer boxes only, no answer button
     const btn = document.createElement('button');
-    btn.className = 'hotspot ' + (type === 'answer' ? 'key' : type) + (h.missing ? ' missing' : '');
+    // Write-in boxes with no answer to show (e.g. "Write about you"): the button only shows while editing buttons.
+    const writeOnly = type === 'answer' && !h.text && Array.isArray(h.fields) && h.fields.every((f) => !f.text);
+    btn.className = 'hotspot ' + (type === 'answer' ? 'key' : type) + (h.missing ? ' missing' : '') + (writeOnly ? ' writeonly' : '');
     btn.style.left = Number(h.x) + '%';
     btn.style.top = Number(h.y) + '%';
     btn.title = h.missing ? `Missing file: ${h.file}` : h.title || h.label || type;
@@ -225,9 +228,11 @@ function fillLayer(view) {
       if (state.tool === 'edit') return;
       if (h.missing) { showToast(`This button's file is missing: ${escapeHtml(h.file)}. Tap Buttons in the toolbar, then tap this button to upload or choose the file.`, 7000); return; }
       if (type === 'answer') {
-        if (h.fields && h.fields.length) {
-          const show = !h.fields.every((f) => f._shown);
-          h.fields.forEach((f) => { f._shown = show; });
+        const hasLines = Array.isArray(h.lines) && h.lines.length;
+        if ((h.fields && h.fields.length) || hasLines) {
+          const show = h.fields && h.fields.length ? !h.fields.every((f) => f._shown) : !h._linesShown;
+          (h.fields || []).forEach((f) => { f._shown = show; });
+          if (hasLines) h._linesShown = show;
           refreshLayers();
         } else showAnswer(h);
       } else if (type === 'audio') playAudio(h, btn);
@@ -254,7 +259,7 @@ function fillLayer(view) {
 // the activity's answer button fills them all.
 function makeField(view, h, f, i) {
   const box = document.createElement('div');
-  box.className = 'afield' + (f._shown ? ' shown' : '') + (fieldEdit && fieldEdit.h === h ? ' editing' : '')
+  box.className = 'afield' + (f._shown && f.text ? ' shown' : '') + (fieldEdit && fieldEdit.h === h ? ' editing' : '')
     + (fieldEdit && fieldEdit.h === h && fieldEdit.selected === f ? ' selected' : '');
   box.style.left = f.x + '%';
   box.style.top = f.y + '%';
@@ -274,7 +279,8 @@ function makeField(view, h, f, i) {
     box.addEventListener('pointerdown', (e) => startFieldDrag(e, view, h, f, e.target.classList.contains('fresize')));
     return box;
   }
-  if (f._shown) {
+  if (f.kind === 'tick' || f.kind === 'circle') return markField(box, f);
+  if (f._shown && f.text) {
     box.innerHTML = `<span class="ftext">${escapeHtml(f.text || '')}</span>`;
     box.title = 'Tap to hide the answer';
     box.addEventListener('click', (e) => { e.stopPropagation(); f._shown = false; refreshLayers(); });
@@ -300,6 +306,46 @@ function makeField(view, h, f, i) {
   return box;
 }
 
+// Matching activities: red lines joining each pair of dots, drawn when the answers are shown.
+function makeLines(h) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'match-lines');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  for (const l of h.lines) {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', l.x1); line.setAttribute('y1', l.y1);
+    line.setAttribute('x2', l.x2); line.setAttribute('y2', l.y2);
+    svg.appendChild(line);
+  }
+  return svg;
+}
+
+// Tick boxes (tap: ✓, ✗, empty) and circle choices (tap to circle a word, like Yes / No).
+// Showing the answers puts the right mark in red, or circles the right word in red.
+function markField(box, f) {
+  const showing = f._shown && f.text;
+  box.classList.add(f.kind);
+  if (f.kind === 'tick') {
+    box.innerHTML = `<span class="ftext${showing ? '' : ' mine'}">${escapeHtml(showing ? f.text : f._typed || '')}</span>`;
+    box.title = showing ? 'Tap to hide the answer' : 'Tap for ✓ or ✗';
+  } else {
+    box.classList.toggle('circled', !!(showing || (!f._shown && f._typed)));
+    box.classList.toggle('answer-mark', !!showing);
+    box.title = showing ? 'Tap to hide the answer' : 'Tap to circle';
+  }
+  box.addEventListener('pointerdown', (e) => e.stopPropagation());
+  box.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (showing) { f._shown = false; refreshLayers(); return; }
+    if (f.kind === 'tick') f._typed = { '': '✓', '✓': '✗' }[f._typed || ''] || '';
+    else f._typed = f._typed ? '' : '1';
+    f._shown = false;
+    refreshLayers();
+  });
+  return box;
+}
+
 // Audio player ---------------------------------------------------------------
 const audio = $('audio');
 let playingBtn = null;
@@ -311,6 +357,9 @@ function playAudio(h, btn) {
     audio.dataset.src = h.url;
   }
   $('playerTitle').textContent = h.title || (h.label ? 'Track ' + h.label : 'Listen');
+  // Read-along video for this track, if there is one.
+  $('readAlongBtn').classList.toggle('hidden', !h.videoUrl);
+  $('readAlongBtn').onclick = h.videoUrl ? () => playVideo({ url: h.videoUrl }) : null;
   $('player').classList.remove('hidden');
   if (playingBtn) playingBtn.classList.remove('playing');
   playingBtn = btn;
@@ -718,6 +767,7 @@ function setAnswers(on) {
   const onScreen = state.pageViews.map((v) => v.n);
   for (const h of state.book.hotspots) {
     if (h.fields && onScreen.includes(Number(h.page))) h.fields.forEach((f) => { f._shown = on; });
+    if (h.lines && onScreen.includes(Number(h.page))) h._linesShown = on;
   }
   refreshLayers();
   setToolActive();
@@ -776,9 +826,10 @@ function refreshLayers() {
 }
 
 async function saveButtons() {
-  const clean = state.book.hotspots.map(({ url, missing, ...rest }) => {
+  const clean = state.book.hotspots.map(({ url, missing, videoUrl, ...rest }) => {
     const out = rest.type === 'link' ? { ...rest, url } : { ...rest };
-    if (out.fields) out.fields = out.fields.map(({ x, y, w, h, text }) => ({ x, y, w, h, text }));
+    Object.keys(out).filter((k) => k.startsWith('_')).forEach((k) => delete out[k]);
+    if (out.fields) out.fields = out.fields.map(({ x, y, w, h, text, kind }) => ({ x, y, w, h, text, ...(kind ? { kind } : {}) }));
     return out;
   });
   try {
