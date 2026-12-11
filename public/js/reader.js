@@ -210,16 +210,20 @@ function go(delta) {
 function fillLayer(view) {
   const { book } = state;
   for (const h of book.hotspots.filter((x) => Number(x.page) === view.n)) {
-    const type = h.type === 'video' || h.type === 'link' ? h.type : 'audio';
+    const type = ['video', 'link', 'answer'].includes(h.type) ? h.type : 'audio';
     const btn = document.createElement('button');
-    btn.className = 'hotspot ' + type;
+    btn.className = 'hotspot ' + (type === 'answer' ? 'key' : type) + (h.missing ? ' missing' : '');
     btn.style.left = Number(h.x) + '%';
     btn.style.top = Number(h.y) + '%';
-    btn.title = h.title || h.label || type;
-    btn.innerHTML = icon(type) + (h.label ? `<span class="label">${escapeHtml(h.label)}</span>` : '');
+    btn.title = h.missing ? `Missing file: ${h.file}` : h.title || h.label || type;
+    btn.innerHTML = icon(type === 'answer' ? 'answers' : type) + (h.label ? `<span class="label">${escapeHtml(h.label)}</span>` : '');
+    btn.addEventListener('pointerdown', (e) => { if (state.tool === 'edit') startButtonDrag(e, h, btn, view); });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (type === 'audio') playAudio(h, btn);
+      if (state.tool === 'edit') return;
+      if (h.missing) { showToast(`This button's file is missing: ${escapeHtml(h.file)}. Tap Buttons in the toolbar, then tap this button to upload or choose the file.`, 7000); return; }
+      if (type === 'answer') showAnswer(h);
+      else if (type === 'audio') playAudio(h, btn);
       else if (type === 'video') playVideo(h);
       else if (h.url) window.open(h.url, '_blank', 'noopener');
     });
@@ -295,6 +299,14 @@ $('playerClose').addEventListener('click', () => {
   audio.pause();
   $('player').classList.add('hidden');
 });
+
+// Answer popup -----------------------------------------------------------------
+function showAnswer(h) {
+  $('answerTitle').textContent = h.title || (h.label ? `Answers ${h.label}` : 'Answers');
+  $('answerText').textContent = h.text || '';
+  $('answerBox').classList.remove('hidden');
+}
+$('answerClose').addEventListener('click', () => $('answerBox').classList.add('hidden'));
 
 // Video ----------------------------------------------------------------------
 function playVideo(h) {
@@ -465,7 +477,6 @@ function clearPages() {
 // ---------------------------------------------------------------------------
 let drag = null;
 stage.addEventListener('pointerdown', (e) => {
-  if (state.tool === 'pin') return;
   if (state.tool !== 'hand' || e.target.closest('.hotspot, .answer')) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sl: stage.scrollLeft, st: stage.scrollTop };
   stage.setPointerCapture(e.pointerId);
@@ -487,34 +498,6 @@ stage.addEventListener('pointerup', (e) => {
   stage.classList.remove('panning');
 });
 stage.addEventListener('pointercancel', () => { drag = null; stage.classList.remove('panning'); });
-
-// Pin tool: tap the page to get the numbers for a new play button in book.json.
-stage.addEventListener('click', (e) => {
-  if (state.tool !== 'pin') return;
-  const pageEl = e.target.closest('.page');
-  if (!pageEl) return;
-  const r = pageEl.getBoundingClientRect();
-  const x = (((e.clientX - r.left) / r.width) * 100).toFixed(1);
-  const y = (((e.clientY - r.top) / r.height) * 100).toFixed(1);
-  const snippet = `{ "page": ${pageEl.dataset.page}, "x": ${x}, "y": ${y}, "type": "audio", "file": "audio/track.mp3", "label": "1" }`;
-  showToast(`<code id="pinCode">${escapeHtml(snippet)}</code><button class="btn" id="pinCopy">${icon('copy')} Copy</button>`, 15000);
-  $('pinCopy').addEventListener('click', () => copyText(snippet));
-});
-
-function copyText(text) {
-  const done = () => showToast('Copied. Paste it into the "hotspots" list in book.json.');
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
-  } else fallbackCopy(text, done);
-}
-function fallbackCopy(text, done) {
-  const t = document.createElement('textarea');
-  t.value = text;
-  document.body.appendChild(t);
-  t.select();
-  try { document.execCommand('copy'); done(); } catch { /* the text is still visible to copy by hand */ }
-  t.remove();
-}
 
 // ---------------------------------------------------------------------------
 // Spotlight and screen cover
@@ -606,7 +589,7 @@ function buildToolbar() {
     toolButton('spread', 'spread', 'Pages', 'One page or two pages'),
     toolButton('full', 'full', 'Full', 'Full screen'),
     toolButton('side', 'side', 'Toolbar', 'Move the toolbar (bottom, left, right)'),
-    teacher ? toolButton('pin', 'pin', 'Pin', 'Pin tool: tap the page to get the position for a new play button') : '',
+    teacher ? toolButton('edit', 'pin', 'Buttons', 'Add, move or change the play buttons on the pages') : '',
   ].join('');
 
   $('toolbar').addEventListener('click', (e) => {
@@ -618,8 +601,8 @@ function buildToolbar() {
     if (!b) return;
     const t = b.dataset.tool;
     switch (t) {
-      case 'hand': case 'pen': case 'marker': case 'eraser': case 'pin':
-        setTool(state.tool === t && t === 'pin' ? 'hand' : t); break;
+      case 'hand': case 'pen': case 'marker': case 'eraser': case 'edit':
+        setTool(state.tool === t && t === 'edit' ? 'hand' : t); break;
       case 'undo': undo(); break;
       case 'clear': clearPages(); break;
       case 'spot': spot.classList.contains('hidden') ? openSpotlight() : closeOverlays(); break;
@@ -639,8 +622,11 @@ function buildToolbar() {
 function setTool(t) {
   state.tool = t;
   reader.classList.toggle('drawing', ['pen', 'marker', 'eraser'].includes(t));
-  reader.classList.toggle('pinning', t === 'pin');
-  if (t === 'pin') showToast('Pin tool: tap anywhere on the page to get its position.', 4000);
+  reader.classList.toggle('editing', t === 'edit');
+  if (t === 'edit') {
+    loadMedia();
+    showToast('Tap the page where a new play button should go. Drag a button to move it. Tap a button to change it.', 6000);
+  }
   renderSwatches();
   setToolActive();
 }
@@ -705,6 +691,240 @@ function toggleFullscreen() {
 }
 
 // ---------------------------------------------------------------------------
+// Button editor (teachers): add, move, change and delete play buttons
+// ---------------------------------------------------------------------------
+let media = [];
+let editing = null; // the button being changed in the dialog
+let isNewButton = false;
+
+async function loadMedia() {
+  try {
+    media = (await api(`/api/books/${encodeURIComponent(bookId)}/media`)).files;
+  } catch (err) {
+    showToast(escapeHtml(err.message));
+  }
+}
+
+function refreshLayers() {
+  for (const v of state.pageViews) {
+    v.layer.innerHTML = '';
+    fillLayer(v);
+  }
+}
+
+async function saveButtons() {
+  const clean = state.book.hotspots.map(({ url, missing, ...rest }) => (rest.type === 'link' ? { ...rest, url } : rest));
+  try {
+    const data = await api(`/api/books/${encodeURIComponent(bookId)}/hotspots`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hotspots: clean }),
+    });
+    state.book.hotspots = data.hotspots;
+    showToast('Saved.', 1500);
+  } catch (err) {
+    showToast(escapeHtml(err.message), 8000);
+  }
+  refreshLayers();
+}
+
+// Tap an empty spot on a page to add a button there.
+stage.addEventListener('click', (e) => {
+  if (state.tool !== 'edit' || e.target.closest('.hotspot')) return;
+  const pageEl = e.target.closest('.page');
+  if (!pageEl) return;
+  const r = pageEl.getBoundingClientRect();
+  openEditor({
+    page: Number(pageEl.dataset.page),
+    x: Math.round(((e.clientX - r.left) / r.width) * 1000) / 10,
+    y: Math.round(((e.clientY - r.top) / r.height) * 1000) / 10,
+    type: 'audio',
+  }, true);
+});
+
+// Drag a button to move it. A tap without moving opens it for changes.
+function startButtonDrag(e, h, btn, view) {
+  e.preventDefault();
+  e.stopPropagation();
+  btn.setPointerCapture(e.pointerId);
+  const startX = e.clientX;
+  const startY = e.clientY;
+  let moved = false;
+  const move = (ev) => {
+    if (Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) > 6) moved = true;
+    if (!moved) return;
+    const r = view.el.getBoundingClientRect();
+    const x = Math.min(100, Math.max(0, ((ev.clientX - r.left) / r.width) * 100));
+    const y = Math.min(100, Math.max(0, ((ev.clientY - r.top) / r.height) * 100));
+    btn.style.left = x + '%';
+    btn.style.top = y + '%';
+    h.x = Math.round(x * 10) / 10;
+    h.y = Math.round(y * 10) / 10;
+  };
+  const up = () => {
+    btn.removeEventListener('pointermove', move);
+    btn.removeEventListener('pointerup', up);
+    btn.removeEventListener('pointercancel', up);
+    if (moved) saveButtons();
+    else openEditor(h, false);
+  };
+  btn.addEventListener('pointermove', move);
+  btn.addEventListener('pointerup', up);
+  btn.addEventListener('pointercancel', up);
+}
+
+function editorType() {
+  return document.querySelector('input[name=edType]:checked').value;
+}
+
+function fillFileList(selected) {
+  const type = editorType();
+  const list = media.filter((m) => m.type === type);
+  $('edFile').innerHTML = `<option value="">${list.length ? 'Choose a file...' : 'No files yet. Upload one below.'}</option>`
+    + list.map((m) => `<option value="${escapeHtml(m.file)}" ${m.file === selected ? 'selected' : ''}>${escapeHtml(m.file)}</option>`).join('');
+}
+
+function updateEditorFields() {
+  const type = editorType();
+  $('edFileRow').classList.toggle('hidden', type === 'link' || type === 'answer');
+  $('edUrlRow').classList.toggle('hidden', type !== 'link');
+  $('edTextRow').classList.toggle('hidden', type !== 'answer');
+  $('edTest').classList.toggle('hidden', type === 'answer');
+  $('edFileInput').accept = type === 'video' ? 'video/*,.mp4,.m4v,.webm,.mov' : 'audio/*,.mp3,.m4a,.wav,.ogg';
+  $('edUploadBtn').textContent = type === 'video' ? 'Upload a video from this computer' : 'Upload a sound file from this computer';
+  fillFileList($('edFile').value || (editing && editing.file));
+}
+
+function openEditor(h, isNew) {
+  editing = h;
+  isNewButton = isNew;
+  audio.pause();
+  $('edHeading').textContent = isNew ? 'New button' : 'Change button';
+  const type = ['video', 'link', 'answer'].includes(h.type) ? h.type : 'audio';
+  document.querySelector(`input[name=edType][value=${type}]`).checked = true;
+  $('edFile').value = '';
+  $('edText').value = h.text || '';
+  $('edPage').value = h.page;
+  $('edPage').max = state.numPages;
+  $('edUrl').value = type === 'link' ? h.url || '' : '';
+  $('edLabel').value = h.label || '';
+  $('edName').value = h.title || '';
+  $('edDelete').classList.toggle('hidden', isNew);
+  $('edStatus').textContent = '';
+  updateEditorFields();
+  fillFileList(h.file);
+  $('editor').classList.remove('hidden');
+}
+
+function closeEditor() {
+  $('editor').classList.add('hidden');
+  editing = null;
+}
+
+// Suggest a label from the file name, e.g. "Track 1-05.mp3" -> "1.05".
+function labelFromFile(file) {
+  const stem = file.split('/').pop().replace(/\.[^.]+$/, '');
+  const m = stem.match(/(\d+)\D+(\d+)\s*$/);
+  if (m) return `${m[1]}.${m[2]}`;
+  const one = stem.match(/(\d+)\s*$/);
+  return one ? one[1] : stem.slice(0, 8);
+}
+
+document.querySelectorAll('input[name=edType]').forEach((r) => r.addEventListener('change', updateEditorFields));
+$('edFile').addEventListener('change', () => {
+  if ($('edFile').value && !$('edLabel').value) $('edLabel').value = labelFromFile($('edFile').value);
+});
+$('edUploadBtn').addEventListener('click', () => $('edFileInput').click());
+$('edFileInput').addEventListener('change', () => {
+  const file = $('edFileInput').files[0];
+  $('edFileInput').value = '';
+  if (!file) return;
+  const xhr = new XMLHttpRequest();
+  xhr.open('PUT', `/api/books/${encodeURIComponent(bookId)}/upload?name=${encodeURIComponent(file.name)}`);
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) $('edStatus').textContent = `Uploading ${file.name}... ${Math.round((e.loaded / e.total) * 100)}%`;
+  };
+  xhr.onload = async () => {
+    let data = {};
+    try { data = JSON.parse(xhr.responseText); } catch {}
+    if (xhr.status !== 200) {
+      $('edStatus').textContent = data.error || 'The upload did not work.';
+      return;
+    }
+    $('edStatus').textContent = `Uploaded ${data.file}.`;
+    await loadMedia();
+    document.querySelector(`input[name=edType][value=${data.type}]`).checked = true;
+    updateEditorFields();
+    fillFileList(data.file);
+    if (!$('edLabel').value) $('edLabel').value = labelFromFile(data.file);
+  };
+  xhr.onerror = () => { $('edStatus').textContent = 'The upload did not work. Check the connection and try again.'; };
+  $('edStatus').textContent = `Uploading ${file.name}...`;
+  xhr.send(file);
+});
+
+$('edTest').addEventListener('click', () => {
+  const type = editorType();
+  const file = $('edFile').value;
+  if (type === 'link') { if ($('edUrl').value) window.open($('edUrl').value, '_blank', 'noopener'); return; }
+  if (!file) { $('edStatus').textContent = 'Choose a file first.'; return; }
+  const url = '/library/' + encodeURIComponent(bookId) + '/' + file.split('/').map(encodeURIComponent).join('/');
+  if (type === 'audio') {
+    audio.src = url;
+    audio.dataset.src = url;
+    audio.play().catch(() => {});
+    $('edStatus').textContent = 'Playing... (tap Test again after changing the file)';
+  } else {
+    window.open(url, '_blank', 'noopener');
+  }
+});
+
+$('edForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!editing) return;
+  const type = editorType();
+  const h = editing;
+  delete h.text;
+  delete h.missing;
+  if (type === 'link') {
+    const url = $('edUrl').value.trim();
+    if (!/^https?:\/\//i.test(url)) { $('edStatus').textContent = 'Type a web address that starts with https://'; return; }
+    h.url = url;
+    delete h.file;
+  } else if (type === 'answer') {
+    const text = $('edText').value.trim();
+    if (!text) { $('edStatus').textContent = 'Type the answers first.'; return; }
+    h.text = text;
+    delete h.file;
+    delete h.url;
+  } else {
+    if (!$('edFile').value) { $('edStatus').textContent = 'Choose a file, or upload one.'; return; }
+    h.file = $('edFile').value;
+    delete h.url;
+  }
+  h.type = type;
+  const newPage = parseInt($('edPage').value, 10);
+  if (newPage >= 1 && newPage <= state.numPages) h.page = newPage;
+  h.label = $('edLabel').value.trim();
+  h.title = $('edName').value.trim();
+  if (!h.label) delete h.label;
+  if (!h.title) delete h.title;
+  audio.pause();
+  if (isNewButton) state.book.hotspots.push(h);
+  closeEditor();
+  saveButtons();
+});
+
+$('edDelete').addEventListener('click', () => {
+  if (!editing) return;
+  state.book.hotspots = state.book.hotspots.filter((x) => x !== editing);
+  closeEditor();
+  saveButtons();
+});
+$('edCancel').addEventListener('click', () => { audio.pause(); closeEditor(); });
+
+// ---------------------------------------------------------------------------
 // Messages, buttons, keyboard and screen size
 // ---------------------------------------------------------------------------
 let toastTimer = null;
@@ -722,6 +942,7 @@ $('next').innerHTML = icon('next');
 $('prevTop').innerHTML = icon('back');
 $('nextTop').innerHTML = icon('next');
 $('playerClose').innerHTML = icon('close');
+$('answerClose').innerHTML = icon('close');
 $('videoClose').innerHTML = icon('close');
 $('playBtn').innerHTML = icon('play');
 $('prev').addEventListener('click', () => go(-1));
@@ -744,7 +965,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '0') setZoom(1);
   else if (e.key === 'f') toggleFullscreen();
   else if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
-  else if (e.key === 'Escape') { closeOverlays(); closeVideo(); }
+  else if (e.key === 'Escape') { closeOverlays(); closeVideo(); closeEditor(); $('answerBox').classList.add('hidden'); }
 });
 
 let resizeTimer = null;
