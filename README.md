@@ -352,6 +352,19 @@ matching book folder on the NAS, replacing the old one, and refresh the book.
   and each sound button gets the video with the same track number. A **Video** button then shows in the audio player.
 - Matching activities with dots ("Match the owners to their pets") draw red lines between the right dots when the answers are shown.
 
+### Bridging Course 6 (ODBC6)
+
+`tools/odbc6_buttons.py` does the same for Bridging Course 6, from its "SB/WB Answer Key and Scripts" PDF:
+
+```
+python3 tools/odbc6_buttons.py ODBC6_SB_WB_Answer_Key_and_Scripts.pdf OUT_DIR --student-book ODBC6_Student_Book.pdf --workbook ODBC6_Workbook.pdf
+```
+
+- Answer buttons and boxes come from the "pN A ..." lines of the answer key.
+- Each "♫ Teacher" or "♫ Script" mark gets a sound button for `audio/Unit_N/Track_N-NN_Name.mp3` (grey until the
+  recording is in the book's `audio` folder). Each "♫ Video" mark gets a video button for `video/unit-N.mp4`.
+- Listening activities also get a **Script** button for the teacher, with the audio script to read aloud.
+
 ### Doing it by hand in book.json
 
 You can also type buttons into `book.json` yourself. Each button is one line in the `hotspots` list:
