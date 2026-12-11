@@ -79,7 +79,7 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .stage.can-pan { cursor: grab; }
 .stage.panning { cursor: grabbing; }
 .spread { display: flex; justify-content: center; align-items: center; min-width: 100%; min-height: 100%; padding: 16px 72px; width: max-content; margin: 0 auto; }
-.page { position: relative; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.35); flex: none; }
+.page { position: relative; container-type: inline-size; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.35); flex: none; }
 .page + .page { box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 12px 0 18px -12px rgba(0,0,0,.25); }
 .page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .page .ink { z-index: 3; pointer-events: none; }
@@ -89,13 +89,14 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .page .layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .reader.drawing .hotspot, .reader.drawing .answer { pointer-events: none; }
 
-.hotspot { pointer-events: auto; position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; border: 3px solid #fff; border-radius: 999px; padding: 6px; background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.3); font-weight: 700; font-size: 15px; animation: pop .3s ease-out; }
+/* Buttons grow and shrink with the page, so they cover the same part of the page on a laptop and a smartboard. */
+.hotspot { pointer-events: auto; position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: .3em; border: clamp(2px, .4cqw, 3px) solid #fff; border-radius: 999px; padding: clamp(2px, .6cqw, 6px); background: var(--accent); color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.3); font-weight: 700; font-size: clamp(10px, 2.4cqw, 18px); line-height: 1; animation: pop .3s ease-out; }
 .hotspot.video { background: var(--teal); }
 .hotspot.link { background: var(--navy-2); }
 .hotspot.key { background: #2e9e4f; }
 .hotspot.missing { background: #9aa0ad; opacity: .75; }
-.hotspot svg.icon { width: 26px; height: 26px; }
-.hotspot .label { padding-right: 6px; }
+.hotspot svg.icon { width: clamp(12px, 3cqw, 28px); height: clamp(12px, 3cqw, 28px); }
+.hotspot .label { padding-right: .3em; }
 .hotspot:active { transform: translate(-50%, -50%) scale(.94); }
 .hotspot.playing { animation: pulse 1.2s infinite; }
 @keyframes pop { from { transform: translate(-50%, -50%) scale(.4); opacity: 0; } }
