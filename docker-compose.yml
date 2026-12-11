@@ -16,5 +16,6 @@ services:
       STUDENT_PASSWORD: ""                                # optional: a second password that hides answers
       SESSION_SECRET: "change-this-to-any-long-random-text" # CHANGE ME (keeps people logged in after a restart)
     volumes:
-      # The folder on the NAS that holds your books. "ro" means the app can only read it.
+      # The folder on the NAS that holds your books. ":ro" means the app can only read it.
+      # Remove ":ro" if teachers should add play buttons and upload audio from the bookshelf.
       - /volume1/bookshelf/library:/library:ro   # CHANGE ME if your folder is somewhere else

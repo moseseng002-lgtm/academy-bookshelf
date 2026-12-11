@@ -58,3 +58,51 @@ test('audio supports seeking and book.json stays hidden', async () => {
   assert.strictEqual((await fetch(base + '/library/..%2fserver.js', { headers: { cookie } })).status, 404);
   assert.strictEqual((await fetch(base + '/api/books/..', { headers: { cookie } })).status, 404);
 });
+
+test('teachers can save buttons and upload files; students cannot', async () => {
+  const fs = require('fs');
+  const os = require('os');
+  // Work on a copy so the sample book is not changed.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bookshelf-'));
+  fs.cpSync(path.join(__dirname, '..', 'sample-library', 'sample-book'), path.join(tmp, 'copy-book'), { recursive: true });
+  const old = process.env.LIBRARY_DIR;
+  // The server reads LIBRARY_DIR once, so link the copy into the sample library for this test.
+  const link = path.join(__dirname, '..', 'sample-library', 'zz-test-copy');
+  fs.symlinkSync(path.join(tmp, 'copy-book'), link);
+  try {
+    const { cookie } = await login('teach');
+    const up = await fetch(base + '/api/books/zz-test-copy/upload?name=new%20track.mp3', { method: 'PUT', headers: { cookie }, body: Buffer.from('abc') });
+    assert.strictEqual(up.status, 200);
+    const upData = await up.json();
+    assert.strictEqual(upData.file, 'audio/new track.mp3');
+    const bad = await fetch(base + '/api/books/zz-test-copy/upload?name=..%2F..%2Fevil.js', { method: 'PUT', headers: { cookie }, body: 'x' });
+    assert.strictEqual(bad.status, 400);
+
+    const save = await fetch(base + '/api/books/zz-test-copy/hotspots', {
+      method: 'PUT', headers: { cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hotspots: [
+        { page: 2, x: 10, y: 20, type: 'audio', file: upData.file, label: '1.01' },
+        { page: 3, x: 50, y: 50, type: 'answer', text: '1 a 2 b', label: 'B' },
+        { page: 3, x: 5, y: 5, type: 'audio', file: '../../server.js' },
+      ] }),
+    });
+    assert.strictEqual(save.status, 200);
+    const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'copy-book', 'book.json'), 'utf8'));
+    assert.strictEqual(saved.title, 'My Day'); // other settings kept
+    assert.strictEqual(saved.hotspots.length, 3);
+    assert.strictEqual(saved.hotspots[2].file, undefined); // unsafe path dropped
+    assert.ok(fs.existsSync(path.join(tmp, 'copy-book', 'book.json.bak')));
+
+    const student = await login('learn');
+    const seen = await (await fetch(base + '/api/books/zz-test-copy', { headers: { cookie: student.cookie } })).json();
+    assert.ok(seen.book.hotspots.every((h) => h.type !== 'answer'));
+    const denied = await fetch(base + '/api/books/zz-test-copy/hotspots', {
+      method: 'PUT', headers: { cookie: student.cookie, 'Content-Type': 'application/json' }, body: '{"hotspots":[]}',
+    });
+    assert.strictEqual(denied.status, 403);
+  } finally {
+    fs.unlinkSync(link);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    process.env.LIBRARY_DIR = old;
+  }
+});

@@ -91,7 +91,7 @@ docker/
 5. Change the lines marked `CHANGE ME`:
    - `TEACHER_PASSWORD`: the password teachers will type. Choose something not easy to guess.
    - `STUDENT_PASSWORD`: leave it as `""` for now. If you fill it in, people who log in with it see the
-     books but never the answers or the Pin tool.
+     books but never the answers, and cannot change buttons.
    - `SESSION_SECRET`: type any long jumble of letters and numbers. You never need to remember it.
    - The `volumes` line: if your **library** folder is not at `/volume1/bookshelf/library`, change that part.
      You can see the real path in File Station: right-click the folder, choose **Properties**, and look at **Location**.
@@ -191,7 +191,7 @@ Ask whoever looks after the network to give this PC a **fixed IP address**, so t
 | Pages | Switch between one page and two pages. |
 | Full | Full screen on and off. |
 | Toolbar | Move the toolbar to the bottom, left or right. |
-| Pin | For setting up books: tap the page to get the position for a new play button (teachers only). |
+| Buttons | Add, move, change or delete sound, video and answer buttons (teachers only). See [section 4](#4-add-play-buttons-and-answers). |
 
 Keyboard (if the smartboard has one): left and right arrows turn pages, `+` and `-` zoom, `0` fits, `f` is full screen,
 `Esc` closes the spotlight or cover.
@@ -271,40 +271,86 @@ If the file has a mistake, the book shows a red **Check book.json** label on the
 
 ## 4. Add play buttons and answers
 
-### Play buttons (hotspots)
+You can add buttons right on the page, without editing any files. Log in with the **teacher** password.
 
-1. Put the sound file in the book's `audio` folder, for example `audio/1-01.mp3`.
-2. Open the book on the bookshelf and go to the page.
-3. Tap **Pin** in the toolbar, then tap the page where the button should go.
-4. A line like this appears. Tap **Copy**.
+There are four kinds of button:
 
-   ```json
-   { "page": 12, "x": 48.5, "y": 20.1, "type": "audio", "file": "audio/track.mp3", "label": "1" }
-   ```
-5. Paste it into the `hotspots` list in `book.json`, and change `file` and `label`:
+| Button | Colour | What it does |
+| --- | --- | --- |
+| Sound | orange | Plays a listening track in the audio player. |
+| Video | teal | Plays a video full size. |
+| Answers | green, with a tick | Shows that activity's answers in a big box. **Only teachers see these buttons.** |
+| Web link | navy | Opens a web page. |
 
-   ```json
-   "hotspots": [
-     { "page": 12, "x": 48.5, "y": 20.1, "type": "audio", "file": "audio/1-01.mp3", "label": "1.01" },
-     { "page": 14, "x": 30, "y": 62, "type": "video", "file": "video/unit1-song.mp4", "title": "Unit 1 song" }
-   ]
-   ```
-6. Save the file and refresh the book.
+### Add a button
+
+1. Open the book and go to the page.
+2. Tap **Buttons** in the toolbar. The buttons on the page get a yellow dotted outline.
+3. Tap the page where the new button should go. A box opens.
+4. Choose **Sound**, **Video**, **Answers** or **Web link**.
+   - **Sound or Video:** choose the file from the list. If it isn't there yet, tap **Upload a sound file from this computer**
+     (or **video**) and pick the MP3 or MP4. It is copied into the book's `audio` or `video` folder for you. Tap **Test** to check it.
+   - **Answers:** type or paste the answers.
+   - **Web link:** type the web address.
+5. Type the **text on the button**, such as the track number `1.05` or the activity letter `B`.
+6. Tap **Save**.
+
+### Change, move or delete a button
+
+While **Buttons** is on:
+
+- **Drag** a button to move it. It is saved when you let go.
+- **Tap** a button to change its file, text or page, or to **Delete** it.
+
+Tap **Move** (or **Buttons** again) when you are finished.
+
+A **grey** button means its file is missing from the book folder. Tap **Buttons**, tap the grey button, and upload or choose the file.
+
+Everything is saved in the book's `book.json` file. The previous version is kept as `book.json.bak`, just in case.
+
+> **Using Container Manager (Option A)?** The book folder is connected read-only there, so saving buttons doesn't work.
+> In docker-compose.yml, remove `:ro` from the end of the `volumes` line, then rebuild the project.
+
+### Answer and audio buttons for the Bridging Course books
+
+For the academy's own Bridging Course books, the answers are already in the Teacher's Guide. The script
+`tools/odbc1_buttons.py` reads the guide and makes a `book.json` for the Student Book and the Workbook. That file has an answer button
+for every activity that has answers, and a sound button for every audio track the guide lists. Copy each `book.json` into the
+matching book folder on the NAS, replacing the old one, and refresh the book.
+
+- In the Workbook, each answer button sits next to its activity letter.
+- In the Student Book, the buttons are lined up along the edge of the page: answers on the right, sound on the left.
+  Drag them next to their activities.
+- The sound buttons expect the tracks in the book's `audio` folder, named by track number: `1-02.mp3`, `1-03.mp3`, and so on.
+  Until a track is there, its button is grey.
+
+### Doing it by hand in book.json
+
+You can also type buttons into `book.json` yourself. Each button is one line in the `hotspots` list:
+
+```json
+"hotspots": [
+  { "page": 12, "x": 48.5, "y": 20.1, "type": "audio", "file": "audio/1-01.mp3", "label": "1.01" },
+  { "page": 14, "x": 30, "y": 62, "type": "video", "file": "video/unit1-song.mp4", "title": "Unit 1 song" },
+  { "page": 15, "x": 6, "y": 40, "type": "answer", "label": "B", "text": "1 c  2 a  3 b" }
+]
+```
 
 | Setting | What it means |
 | --- | --- |
-| `page` | Which page of the PDF (the Pin tool fills this in). |
-| `x`, `y` | Where on the page, in percent from the left and from the top (the Pin tool fills this in). |
-| `type` | `audio`, `video` or `link` (a web page). |
+| `page` | Which page of the PDF. |
+| `x`, `y` | Where on the page, in percent from the left and from the top. |
+| `type` | `audio`, `video`, `answer` or `link` (a web page). |
 | `file` | The file inside the book folder, such as `audio/1-01.mp3`. |
+| `text` | For `answer` buttons: the answers to show. |
 | `url` | For `link` buttons only: the web address to open. |
 | `label` | Short text on the button, such as a track number. Leave it out for an icon only. |
-| `title` | The name shown in the audio player. |
+| `title` | The name shown in the audio player or the answer box. |
 
-### Answers
+### Answers written on the page
 
-Answers are short texts that appear in red on the page when a teacher taps **Answers**.
-Use the **Pin** tool to find the spot where an answer starts, then add it to the `answers` list:
+`book.json` can also have an `answers` list. These answers appear in red, right on the page, when a teacher taps **Answers** in the toolbar.
+The sample book uses them:
 
 ```json
 "answers": [

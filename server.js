@@ -198,7 +198,7 @@ function fileUrl(bookId, file) {
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: '1mb' }));
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -259,15 +259,24 @@ app.get('/api/books', requireLogin, async (req, res) => {
   });
 });
 
+// Only accept names of folders that really exist in the library.
+async function isBookFolder(id) {
+  const folders = (await fsp.readdir(LIBRARY_DIR).catch(() => [])).filter((n) => !isHiddenName(n));
+  return folders.includes(id);
+}
+
 app.get('/api/books/:id', requireLogin, async (req, res) => {
   const id = req.params.id;
-  // Only accept names of folders that really exist in the library.
-  const folders = (await fsp.readdir(LIBRARY_DIR).catch(() => [])).filter((n) => !isHiddenName(n));
-  if (!folders.includes(id)) return res.status(404).json({ error: 'Book not found.' });
+  if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
   const book = await readBookFolder(id);
   if (!book) return res.status(404).json({ error: 'Book not found.' });
 
-  const withUrl = (item) => (item.file ? { ...item, url: fileUrl(id, item.file) } : item);
+  const dir = path.join(LIBRARY_DIR, id);
+  const withUrl = (item) => (item.file
+    ? { ...item, url: fileUrl(id, item.file), missing: !fs.existsSync(path.join(dir, ...String(item.file).split('/'))) }
+    : item);
+  // Answer buttons are for teachers only.
+  const visible = book.hotspots.filter((h) => req.role === 'teacher' || h.type !== 'answer');
   res.json({
     siteName: SITE_NAME,
     role: req.role,
@@ -279,12 +288,155 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
       pageOffset: book.pageOffset,
       startPage: book.startPage,
       spread: book.spread,
-      hotspots: book.hotspots.map(withUrl),
+      hotspots: visible.map(withUrl),
       // Students never receive the answers.
       answers: req.role === 'teacher' ? book.answers : [],
       problem: book.problem,
     },
   });
+});
+
+// ---------------------------------------------------------------------------
+// Editing play buttons (teachers only)
+// ---------------------------------------------------------------------------
+const AUDIO_EXT = ['.mp3', '.m4a', '.aac', '.wav', '.ogg'];
+const VIDEO_EXT = ['.mp4', '.m4v', '.webm', '.mov'];
+const MEDIA_EXT = [...AUDIO_EXT, ...VIDEO_EXT];
+
+function requireTeacher(req, res, next) {
+  requireLogin(req, res, () => {
+    if (req.role !== 'teacher') return res.status(403).json({ error: 'Only teachers can change books.' });
+    next();
+  });
+}
+
+function explainWriteError(err) {
+  if (err && (err.code === 'EROFS' || err.code === 'EACCES' || err.code === 'EPERM')) {
+    return 'The app is not allowed to change files in this book folder. Check that the folder is not read-only (see the README).';
+  }
+  return `Could not save: ${err && err.message}`;
+}
+
+// All sound and video files inside a book folder (and its sub-folders).
+async function listMedia(dir, prefix = '', depth = 0) {
+  if (depth > 3) return [];
+  const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+  const out = [];
+  for (const e of entries) {
+    if (isHiddenName(e.name)) continue;
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await listMedia(path.join(dir, e.name), rel, depth + 1)));
+    else if (MEDIA_EXT.includes(path.extname(e.name).toLowerCase())) {
+      out.push({ file: rel, type: VIDEO_EXT.includes(path.extname(e.name).toLowerCase()) ? 'video' : 'audio' });
+    }
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
+}
+
+app.get('/api/books/:id/media', requireTeacher, async (req, res) => {
+  const id = req.params.id;
+  if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
+  res.json({ files: await listMedia(path.join(LIBRARY_DIR, id)) });
+});
+
+function cleanHotspot(h) {
+  const type = ['audio', 'video', 'link', 'answer'].includes(h && h.type) ? h.type : 'audio';
+  const num = (v) => Math.round(Math.min(100, Math.max(0, Number(v) || 0)) * 10) / 10;
+  const out = { page: Math.max(1, parseInt(h.page, 10) || 1), x: num(h.x), y: num(h.y), type };
+  const text = (v, max) => String(v || '').trim().slice(0, max);
+  if (type === 'link') {
+    const url = text(h.url, 500);
+    if (/^https?:\/\//i.test(url)) out.url = url;
+  } else if (type === 'answer') {
+    out.text = text(h.text, 4000);
+  } else {
+    const file = text(h.file, 300).replace(/\\/g, '/');
+    if (file && !file.split('/').some((p) => p === '..' || p === '' || isHiddenName(p))) out.file = file;
+  }
+  if (text(h.label, 20)) out.label = text(h.label, 20);
+  if (text(h.title, 120)) out.title = text(h.title, 120);
+  return out;
+}
+
+// Save the list of play buttons into the book's book.json (other settings are kept).
+app.put('/api/books/:id/hotspots', requireTeacher, async (req, res) => {
+  const id = req.params.id;
+  if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
+  const list = req.body && req.body.hotspots;
+  if (!Array.isArray(list) || list.length > 5000) return res.status(400).json({ error: 'No buttons were sent.' });
+  const hotspots = list.map(cleanHotspot).sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x);
+
+  const dir = path.join(LIBRARY_DIR, id);
+  const jsonPath = path.join(dir, 'book.json');
+  let config = {};
+  try {
+    const raw = await fsp.readFile(jsonPath, 'utf8');
+    config = JSON.parse(raw);
+    await fsp.writeFile(path.join(dir, 'book.json.bak'), raw); // keep the previous version, just in case
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      if (err instanceof SyntaxError) return res.status(400).json({ error: 'book.json has a mistake in it, so it was not changed. Fix it first.' });
+      return res.status(500).json({ error: explainWriteError(err) });
+    }
+  }
+  config.hotspots = hotspots;
+  try {
+    await fsp.writeFile(jsonPath, JSON.stringify(config, null, 2) + '\n');
+  } catch (err) {
+    return res.status(500).json({ error: explainWriteError(err) });
+  }
+  res.json({
+    hotspots: hotspots.map((h) => (h.file
+      ? { ...h, url: fileUrl(id, h.file), missing: !fs.existsSync(path.join(dir, ...h.file.split('/'))) }
+      : h)),
+  });
+});
+
+// Upload a sound or video file into the book's "audio" or "video" folder.
+// The file is sent as the request body; its name comes in ?name=
+app.put('/api/books/:id/upload', requireTeacher, async (req, res) => {
+  const id = req.params.id;
+  if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
+  const original = path.basename(String(req.query.name || '')).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+  const ext = path.extname(original).toLowerCase();
+  if (!original || isHiddenName(original) || !MEDIA_EXT.includes(ext)) {
+    return res.status(400).json({ error: 'Please choose an MP3 (sound) or MP4 (video) file.' });
+  }
+  const folder = VIDEO_EXT.includes(ext) ? 'video' : 'audio';
+  const dir = path.join(LIBRARY_DIR, id, folder);
+  try {
+    await fsp.mkdir(dir, { recursive: true });
+  } catch (err) {
+    return res.status(500).json({ error: explainWriteError(err) });
+  }
+  // Never overwrite: "track.mp3" becomes "track (2).mp3" if the name is taken.
+  const stem = original.slice(0, original.length - ext.length);
+  let name = original;
+  for (let n = 2; fs.existsSync(path.join(dir, name)); n++) name = `${stem} (${n})${ext}`;
+  const target = path.join(dir, name);
+  const partial = target + '.uploading';
+  const out = fs.createWriteStream(partial);
+  let failed = false;
+  const fail = (err) => {
+    if (failed) return;
+    failed = true;
+    out.destroy();
+    fs.rm(partial, { force: true }, () => {});
+    if (!res.headersSent) res.status(500).json({ error: explainWriteError(err) });
+  };
+  out.on('error', fail);
+  req.on('error', fail);
+  req.on('aborted', () => fail(new Error('The upload was interrupted.')));
+  out.on('finish', async () => {
+    if (failed) return;
+    try {
+      await fsp.rename(partial, target);
+      res.json({ file: `${folder}/${name}`, type: folder, url: fileUrl(id, `${folder}/${name}`) });
+    } catch (err) {
+      fail(err);
+    }
+  });
+  req.pipe(out);
 });
 
 // Book files (PDF, audio, video). Supports seeking in audio/video.
@@ -293,7 +445,7 @@ app.use(
   requireLogin,
   (req, res, next) => {
     const parts = req.path.split('/').filter(Boolean);
-    if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || p === 'book.json')) {
+    if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || /^book\.json/i.test(p))) {
       return res.status(404).end();
     }
     next();

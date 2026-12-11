@@ -53,6 +53,41 @@
         <button class="icon-btn" id="videoClose" title="Close"></button>
       </div>
 
+      <div class="editor-modal hidden" id="editor">
+        <form class="editor-card" id="edForm">
+          <h2 id="edHeading">New play button</h2>
+          <div class="seg">
+            <label><input type="radio" name="edType" value="audio" checked><span>Sound</span></label>
+            <label><input type="radio" name="edType" value="video"><span>Video</span></label>
+            <label><input type="radio" name="edType" value="answer"><span>Answers</span></label>
+            <label><input type="radio" name="edType" value="link"><span>Web link</span></label>
+          </div>
+          <div id="edFileRow">
+            <label class="field">File<select id="edFile"></select></label>
+            <button type="button" class="btn secondary small" id="edUploadBtn">Upload a sound file from this computer</button>
+            <input type="file" id="edFileInput" hidden>
+          </div>
+          <label class="field hidden" id="edTextRow">Answers (only teachers see these)<textarea id="edText" rows="5" placeholder="1 mother  2 father  3 sister"></textarea></label>
+          <label class="field hidden" id="edUrlRow">Web address<input id="edUrl" placeholder="https://"></label>
+          <label class="field">Text on the button (for example a track number like 1.05)<input id="edLabel" maxlength="20"></label>
+          <label class="field">Name shown in the player (optional)<input id="edName" maxlength="120"></label>
+          <label class="field">Page<input id="edPage" type="number" min="1" inputmode="numeric"></label>
+          <div class="ed-status" id="edStatus"></div>
+          <div class="ed-actions">
+            <button type="button" class="btn secondary" id="edDelete">Delete</button>
+            <button type="button" class="btn secondary" id="edTest">Test</button>
+            <span class="grow"></span>
+            <button type="button" class="btn secondary" id="edCancel">Cancel</button>
+            <button type="submit" class="btn">Save</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="answer-box hidden" id="answerBox">
+        <div class="answer-head"><span id="answerTitle">Answers</span><button class="icon-btn" id="answerClose" title="Close"></button></div>
+        <div class="answer-text" id="answerText"></div>
+      </div>
+
       <div class="toast hidden" id="toast"></div>
     </div>
 
