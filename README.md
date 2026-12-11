@@ -348,6 +348,8 @@ matching book folder on the NAS, replacing the old one, and refresh the book.
 - Check boxes become tick boxes: tap once for ✓, twice for ✗, three times to clear. Showing the answers puts the right mark in red.
 - Choices like "Yes / No", "True / False", "Do / Does" or "Circle the odd one out" become words you tap to circle.
   Showing the answers circles the right word in red.
+- Sound buttons can have a read-along video too: give the script the folder with `--read-along BOOK_FOLDER/video/read-along`
+  and each sound button gets the video with the same track number. A **Video** button then shows in the audio player.
 - Matching activities with dots ("Match the owners to their pets") draw red lines between the right dots when the answers are shown.
 
 ### Doing it by hand in book.json
@@ -371,6 +373,7 @@ You can also type buttons into `book.json` yourself. Each button is one line in 
 | `text` | For `answer` buttons: the answers to show. |
 | `fields` | For `answer` buttons: answer boxes on the page, each `{ "x", "y", "w", "h", "text" }` in percent (top-left corner, width, height). |
 | `fields[].kind` | Optional: `"tick"` for a tick box (✓ / ✗) or `"circle"` for a word to circle. A circle box with `text` is the right choice. |
+| `video` | For `audio` buttons: an optional read-along video (path in the book folder), opened from the audio player. |
 | `lines` | For `answer` buttons: lines drawn when the answers are shown, each `{ "x1", "y1", "x2", "y2" }` in percent. |
 | `url` | For `link` buttons only: the web address to open. |
 | `label` | Short text on the button, such as a track number. Leave it out for an icon only. |

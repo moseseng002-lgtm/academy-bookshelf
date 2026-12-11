@@ -357,6 +357,9 @@ function playAudio(h, btn) {
     audio.dataset.src = h.url;
   }
   $('playerTitle').textContent = h.title || (h.label ? 'Track ' + h.label : 'Listen');
+  // Read-along video for this track, if there is one.
+  $('readAlongBtn').classList.toggle('hidden', !h.videoUrl);
+  $('readAlongBtn').onclick = h.videoUrl ? () => playVideo({ url: h.videoUrl }) : null;
   $('player').classList.remove('hidden');
   if (playingBtn) playingBtn.classList.remove('playing');
   playingBtn = btn;
@@ -823,8 +826,9 @@ function refreshLayers() {
 }
 
 async function saveButtons() {
-  const clean = state.book.hotspots.map(({ url, missing, ...rest }) => {
+  const clean = state.book.hotspots.map(({ url, missing, videoUrl, ...rest }) => {
     const out = rest.type === 'link' ? { ...rest, url } : { ...rest };
+    Object.keys(out).filter((k) => k.startsWith('_')).forEach((k) => delete out[k]);
     if (out.fields) out.fields = out.fields.map(({ x, y, w, h, text, kind }) => ({ x, y, w, h, text, ...(kind ? { kind } : {}) }));
     return out;
   });

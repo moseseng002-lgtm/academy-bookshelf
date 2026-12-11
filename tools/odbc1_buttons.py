@@ -713,8 +713,10 @@ def build(answers, layouts, tracks=None, title_prefix='', videos=None, audio_fil
                 pos = place_after(layout, line_end(layout, x, t), t, btn_w(tr), taken)
             pos = pos or stack()
             f = (audio_files or {}).get(tr, f'audio/{tr}.mp3')
-            hotspots.append({'page': page, 'x': pos[0], 'y': pos[1], 'type': 'audio',
-                             'file': f, 'label': label, 'title': f'Track {tr}'})
+            hs = {'page': page, 'x': pos[0], 'y': pos[1], 'type': 'audio', 'file': f, 'label': label, 'title': f'Track {tr}'}
+            if tr in (READ_ALONG or {}):
+                hs['video'] = READ_ALONG[tr]
+            hotspots.append(hs)
         for v in (videos or {}).get(page, []):
             pos = None
             if smart and layout['watch']:
@@ -774,16 +776,21 @@ def build(answers, layouts, tracks=None, title_prefix='', videos=None, audio_fil
     return hotspots, boxes
 
 
-def audio_file_map(folder):
-    """{'1-02': 'audio/Unit_1/Track_1-02_Words.mp3'} for every mp3 under <folder> (the book's audio folder)."""
+READ_ALONG = {}
+BOOK_DIR = None
+
+
+def audio_file_map(folder, ext='.mp3'):
+    """{'1-02': 'audio/Unit_1/Track_1-02_Words.mp3'} for every file under <folder>, by the track number in its name.
+    <folder> is inside the book folder; the paths returned are relative to the book folder."""
     out = {}
     if not folder or not os.path.isdir(folder):
         return out
     for root, _, files in os.walk(folder):
         for f in files:
             m = re.search(r'(\d-\d{2})', f)
-            if m and f.lower().endswith('.mp3'):
-                rel = os.path.relpath(os.path.join(root, f), os.path.dirname(folder.rstrip('/')))
+            if m and f.lower().endswith(ext):
+                rel = os.path.relpath(os.path.join(root, f), BOOK_DIR or os.path.dirname(folder.rstrip('/')))
                 out.setdefault(m.group(1), rel.replace(os.sep, '/'))
     return out
 
@@ -800,7 +807,7 @@ def video_pages(sb_text_pages):
 def main():
     args = sys.argv[1:]
     opts = {}
-    keys = ('--workbook', '--student-book', '--student-book-text', '--audio')
+    keys = ('--workbook', '--student-book', '--student-book-text', '--audio', '--read-along')
     while any(k in args for k in keys):
         for key in keys:
             if key in args:
@@ -808,6 +815,12 @@ def main():
                 opts[key] = args[i + 1]
                 del args[i:i + 2]
     tg_path, out_dir = args
+    # Read-along videos (one per track, e.g. video/read-along/U1_1-02_Words.mp4) open from the audio player.
+    global BOOK_DIR
+    if opts.get('--audio'):
+        BOOK_DIR = os.path.dirname(opts['--audio'].rstrip('/'))  # the Student Book's folder
+    rel = audio_file_map(opts.get('--read-along'), '.mp4')
+    READ_ALONG.update(rel)
     with pdfplumber.open(tg_path) as tg:
         sb_text = sb_pages_from_text(opts.get('--student-book-text'))
         sb = sb_answers(tg, sb_text)

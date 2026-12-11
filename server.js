@@ -272,9 +272,13 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
   if (!book) return res.status(404).json({ error: 'Book not found.' });
 
   const dir = path.join(LIBRARY_DIR, id);
-  const withUrl = (item) => (item.file
-    ? { ...item, url: fileUrl(id, item.file), missing: !fs.existsSync(path.join(dir, ...String(item.file).split('/'))) }
-    : item);
+  const exists = (file) => fs.existsSync(path.join(dir, ...String(file).split('/')));
+  const withUrl = (item) => {
+    let out = item.file ? { ...item, url: fileUrl(id, item.file), missing: !exists(item.file) } : item;
+    // A sound button can also have a read-along video (shown as a "Video" button in the player).
+    if (out.video && exists(out.video)) out = { ...out, videoUrl: fileUrl(id, out.video) };
+    return out;
+  };
   // Answer buttons are for teachers only.
   // Answers are for teachers only. Students keep the empty answer boxes (to type in), without the answers.
   const visible = req.role === 'teacher'
@@ -370,8 +374,12 @@ function cleanHotspot(h) {
       if (!out.lines.length) delete out.lines;
     }
   } else {
-    const file = text(h.file, 300).replace(/\\/g, '/');
-    if (file && !file.split('/').some((p) => p === '..' || p === '' || isHiddenName(p))) out.file = file;
+    const safe = (v) => {
+      const f = text(v, 300).replace(/\\/g, '/');
+      return f && !f.split('/').some((p) => p === '..' || p === '' || isHiddenName(p)) ? f : '';
+    };
+    if (safe(h.file)) out.file = safe(h.file);
+    if (type === 'audio' && safe(h.video)) out.video = safe(h.video);
   }
   if (text(h.label, 20)) out.label = text(h.label, 20);
   if (text(h.title, 120)) out.title = text(h.title, 120);
