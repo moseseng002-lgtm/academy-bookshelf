@@ -239,7 +239,8 @@ def find_blanks(page, ws):
             if any('Caveat' in w['fontname'] for w in on_it) and not any(abs(y - e[2]) < 2.5 and abs(x0 - e[0]) < 3 for e in examples):
                 examples.append((x0, x1, y))  # a printed example answer in handwriting
             continue  # text sits on it or runs through it
-        if any(w['size'] >= 15 and -2 <= x0 - w['x1'] < 30 and w['top'] - 6 < y < w['bottom'] + 6 for w in ws):
+        if any((w['size'] >= 15 or ('Poppins' in w['fontname'] and 'Bold' in w['fontname'] and x1 - x0 > 150 and x1 > W * 0.6))
+               and -2 <= x0 - w['x1'] < 30 and w['top'] - 6 < y < w['bottom'] + 6 for w in ws):
             continue  # the rule after a heading
         if any(x0 < (w['x0'] + w['x1']) / 2 < x1 and y - 15 < (w['top'] + w['bottom']) / 2 < y - 1 for w in ws):
             continue  # words just above it: a table rule or a line under printed text, not a space to write on
@@ -293,6 +294,9 @@ def table_cells(page, ws, verts):
             continue  # a picture frame, not a cell to write in
         cells.append((x0 + 3, x1 - 3, y2 - 3, y + 3))
     return cells
+
+
+LETTER_SIZE = (10, 12.5)  # activity letter badges; ODBC6 uses smaller ones
 
 
 PAIRS = {('yes', 'no'), ('true', 'false'), ('t', 'f')}
@@ -352,7 +356,7 @@ def page_layouts(pdf_path):
             for k, w in enumerate(ws):
                 nxt = ws[k + 1] if k + 1 < len(ws) else None
                 joined = nxt and abs(nxt['top'] - w['top']) < 3 and 0 <= nxt['x0'] - w['x1'] < 6  # "A Busy Spider" is a title, not a badge
-                if re.fullmatch(r'[A-N]', w['text']) and 'Bold' in w['fontname'] and 10 <= w['size'] <= 12.5 and not joined:
+                if re.fullmatch(r'[A-N]', w['text']) and 'Bold' in w['fontname'] and LETTER_SIZE[0] <= w['size'] <= LETTER_SIZE[1] and not joined:
                     letters.setdefault(w['text'], (w['x0'], w['top']))
             blanks, examples, cells = find_blanks(page, ws)
             # Small answer squares (for matching activities): bottom edge stored like a blank line.
@@ -415,7 +419,7 @@ def page_layouts(pdf_path):
 
 def split_items(text):
     """'1 family 2 friend' -> ['family', 'friend'] (same rule as the reader's box tool)."""
-    m = re.match(r'^\((?:from )?left to right\)\s*(.*)$', text.strip(), re.I)
+    m = re.match(r'^\((?:from )?(?:left to right|top to bottom)\)\s*(.*)$', text.strip(), re.I)
     if m:
         return [p.strip() for p in re.split(r'[,;]\s*', m.group(1)) if p.strip()]
     parts = [p.strip().rstrip('.;,') for p in re.split(r'(?:^|\s+)\d+[.)]?\s+', text)]
@@ -587,7 +591,7 @@ def write_in_groups(layout, page, used, prefix):
 
     def add(name, blanks, squares, opts=(), cells=()):
         fields = [blank_field(b, W, H, '') for b in blanks] + [square_field(c, W, H, '') for c in cells]
-        fields += [tick_field(b, W, H, '') if b[1] - b[0] < 14 else square_field(b, W, H, '') for b in squares]
+        fields += [tick_field(b, W, H, '') if b[1] - b[0] < 16 else square_field(b, W, H, '') for b in squares]
         fields += [circle_field(w, W, H, '') for g in opts for w in OPTION_WORDS[g[3]]]
         for b in blanks + squares + list(opts) + list(cells):
             used.add(b)
