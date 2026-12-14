@@ -230,3 +230,38 @@ test('a Student Book finds its Workbook', async () => {
     for (const dir of Object.keys(books)) fs.rmSync(path.join(lib, dir), { recursive: true, force: true });
   }
 });
+
+test('Videos are for everyone; Teacher resources are for teachers only', async () => {
+  const fs = require('fs');
+  const lib = path.join(__dirname, '..', 'sample-library');
+  const teacher = await login('teach');
+  const student = await login('learn');
+  try {
+    const v = await fetch(base + '/api/resources/upload?area=videos&group=Songs&name=Hello%20Song.mp4', { method: 'PUT', headers: { cookie: teacher.cookie }, body: 'vid' });
+    assert.strictEqual(v.status, 200);
+    const t = await fetch(base + '/api/resources/upload?area=teacher&group=Tests&name=Unit%201%20test.docx', { method: 'PUT', headers: { cookie: teacher.cookie }, body: 'doc' });
+    const tFile = await t.json();
+    const exe = await fetch(base + '/api/resources/upload?area=teacher&name=x.exe', { method: 'PUT', headers: { cookie: teacher.cookie }, body: 'x' });
+    assert.strictEqual(exe.status, 400);
+    const up = await fetch(base + '/api/resources/upload?area=videos&name=x.mp4', { method: 'PUT', headers: { cookie: student.cookie }, body: 'x' });
+    assert.strictEqual(up.status, 403);
+
+    const forStudent = await (await fetch(base + '/api/resources', { headers: { cookie: student.cookie } })).json();
+    assert.ok(forStudent.videos.some((g) => g.group === 'Songs' && g.items[0].title === 'Hello Song'));
+    assert.ok(forStudent.videos.some((g) => g.book === 'sample-book')); // the book's own video
+    assert.strictEqual(forStudent.teacher.length, 0);
+    assert.strictEqual((await fetch(base + tFile.url, { headers: { cookie: student.cookie } })).status, 403);
+    assert.strictEqual((await fetch(base + '/library/_resources/teacher/Tests/Unit%201%20test.docx', { headers: { cookie: student.cookie } })).status, 404);
+    assert.strictEqual((await fetch(base + tFile.url, { headers: { cookie: teacher.cookie } })).status, 200);
+    const forTeacher = await (await fetch(base + '/api/resources', { headers: { cookie: teacher.cookie } })).json();
+    assert.strictEqual(forTeacher.teacher[0].items[0].ext, 'docx');
+    const books = await (await fetch(base + '/api/books', { headers: { cookie: teacher.cookie } })).json();
+    assert.ok(!books.books.some((b) => b.id === '_resources'));
+
+    const del = await fetch(base + '/api/resources?area=teacher&file=Tests%2FUnit%201%20test.docx', { method: 'DELETE', headers: { cookie: teacher.cookie } });
+    assert.strictEqual(del.status, 200);
+    assert.strictEqual((await fetch(base + tFile.url, { headers: { cookie: teacher.cookie } })).status, 404);
+  } finally {
+    for (const d of ['_resources', '#deleted']) fs.rmSync(path.join(lib, d), { recursive: true, force: true });
+  }
+});

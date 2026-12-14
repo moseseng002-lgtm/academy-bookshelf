@@ -19,12 +19,34 @@ function buildShelfMenu(canManage) {
   ]);
 }
 let canManage = false;
+let shelfTab = localStorage.getItem('shelf-tab') || 'All';
+const tabsEl = document.createElement('div');
+tabsEl.className = 'shelf-tabs';
+shelvesEl.parentNode.insertBefore(tabsEl, shelvesEl);
+
+// One tab for each shelf, plus "All books". With only one shelf, the tabs are the levels instead.
+const tabKey = (b) => (new Set(books.map((x) => x.shelf)).size > 1 ? b.shelf : b.level || 'Other');
+function renderTabs() {
+  const names = [...new Set(books.map(tabKey))];
+  if (!names.includes(shelfTab)) shelfTab = 'All';
+  tabsEl.classList.toggle('hidden', names.length < 2);
+  tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}">${n === 'All' ? 'All books' : escapeHtml(n)}</button>`).join('');
+}
+tabsEl.addEventListener('click', (e) => {
+  const b = e.target.closest('.shelf-tab');
+  if (!b) return;
+  shelfTab = b.dataset.shelf;
+  localStorage.setItem('shelf-tab', shelfTab);
+  renderTabs();
+  render(searchEl.value);
+});
 
 let books = [];
 
 function render(filter) {
   const q = (filter || '').trim().toLowerCase();
-  const shown = books.filter((b) => !q || `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q));
+  // A search looks through every shelf; otherwise only the chosen tab is shown.
+  const shown = books.filter((b) => (q ? `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
   if (!books.length) {
     shelvesEl.innerHTML = canManage
       ? '<div class="empty">No books yet. <a href="/manage#add">Add your first book</a>.</div>'
@@ -133,6 +155,8 @@ try {
   books = data.books;
   canManage = Boolean(data.canManage);
   buildShelfMenu(canManage);
+  sectionNav('books', data.role);
+  renderTabs();
   render('');
 } catch (err) {
   buildShelfMenu(false);

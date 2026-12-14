@@ -270,6 +270,7 @@ async function isBookFolder(id) {
 
 // A folder, or a shortcut (link) to a folder.
 function isFolder(entry) {
+  if (entry.name === '_resources') return false; // Videos and Teacher resources, not a book
   if (entry.isDirectory()) return true;
   if (!entry.isSymbolicLink()) return false;
   try { return fs.statSync(path.join(LIBRARY_DIR, entry.name)).isDirectory(); } catch { return false; }
@@ -836,13 +837,145 @@ app.put('/api/library/import', requireTeacher, async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Videos and Teacher resources (the other sections beside Books)
+// ---------------------------------------------------------------------------
+// They live in the "_resources" folder inside the library:
+//   _resources/videos/<group>/<file>    videos for everyone (teachers and students)
+//   _resources/teacher/<group>/<file>   worksheets, tests and other files, teachers only
+// The books' own videos (each book's "video" folder) are shown in Videos too.
+const RES_DIR = path.join(LIBRARY_DIR, '_resources');
+const RES_AREAS = {
+  videos: { folder: 'videos', ext: VIDEO_EXT, teacherOnly: false },
+  teacher: {
+    folder: 'teacher',
+    ext: [...PDF_EXT, ...IMAGE_EXT, ...MEDIA_EXT, '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.hwp', '.hwpx', '.txt', '.zip'],
+    teacherOnly: true,
+  },
+};
+
+function resUrl(area, rel) {
+  return `/resources-files/${area}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+function niceTitle(file) {
+  return path.basename(file, path.extname(file)).replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+async function listArea(area) {
+  const conf = RES_AREAS[area];
+  const dir = path.join(RES_DIR, conf.folder);
+  const groups = new Map();
+  const walk = async (sub, depth) => {
+    if (depth > 2) return;
+    const entries = await fsp.readdir(path.join(dir, ...sub), { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      if (isHiddenName(e.name)) continue;
+      if (e.isDirectory()) await walk([...sub, e.name], depth + 1);
+      else if (conf.ext.includes(path.extname(e.name).toLowerCase())) {
+        const group = sub[0] || 'Other';
+        const rel = [...sub, e.name].join('/');
+        const stat = await fsp.stat(path.join(dir, ...sub, e.name)).catch(() => null);
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push({ title: niceTitle(e.name), file: rel, url: resUrl(area, rel), ext: path.extname(e.name).slice(1).toLowerCase(), size: stat ? stat.size : 0 });
+      }
+    }
+  };
+  await walk([], 0);
+  const out = [...groups].map(([group, items]) => ({ group, items: items.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true })) }));
+  return out.sort((a, b) => a.group.localeCompare(b.group, undefined, { numeric: true }));
+}
+
+// The videos in each book's own "video" folder (not the read-along videos in its sub-folders).
+async function bookVideos() {
+  const out = [];
+  for (const book of await listBooks()) {
+    const dir = path.join(LIBRARY_DIR, book.id, 'video');
+    const files = (await fsp.readdir(dir, { withFileTypes: true }).catch(() => []))
+      .filter((e) => e.isFile() && !isHiddenName(e.name) && VIDEO_EXT.includes(path.extname(e.name).toLowerCase()))
+      .map((e) => e.name)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    if (files.length) {
+      out.push({
+        group: book.title,
+        book: book.id,
+        items: files.map((f) => ({ title: niceTitle(f).replace(/^unit (\d+)$/i, 'Unit $1'), file: `video/${f}`, url: fileUrl(book.id, `video/${f}`), ext: path.extname(f).slice(1) })),
+      });
+    }
+  }
+  return out;
+}
+
+app.get('/api/resources', requireLogin, async (req, res) => {
+  const teacher = req.role === 'teacher';
+  res.json({
+    siteName: SITE_NAME,
+    role: req.role,
+    canManage: teacher && (await libraryWritable()),
+    videos: [...(await listArea('videos')), ...(await bookVideos())],
+    teacher: teacher ? await listArea('teacher') : [],
+  });
+});
+
+// Upload a file into Videos or Teacher resources: ?area=videos|teacher&group=Bridging Course 1&name=file
+app.put('/api/resources/upload', requireTeacher, async (req, res) => {
+  const conf = RES_AREAS[req.query.area];
+  if (!conf) return res.status(400).json({ error: 'Unknown section.' });
+  const name = safeName(path.basename(String(req.query.name || '').replace(/\\/g, '/')), 150);
+  const ext = path.extname(name).toLowerCase();
+  if (!name || !conf.ext.includes(ext)) {
+    return res.status(400).json({ error: req.query.area === 'videos' ? 'Please choose an MP4 video.' : 'This kind of file cannot be added here.' });
+  }
+  const group = safeName(req.query.group || '', 60) || 'Other';
+  const dir = path.join(RES_DIR, conf.folder, group);
+  try {
+    await fsp.mkdir(dir, { recursive: true });
+    const file = uniqueName(dir, name);
+    await saveUpload(req, path.join(dir, file));
+    res.json({ file: `${group}/${file}`, url: resUrl(req.query.area, `${group}/${file}`) });
+  } catch (err) {
+    if (!res.headersSent) res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// Remove a file from Videos or Teacher resources (it is moved into the library's #deleted folder).
+app.delete('/api/resources', requireTeacher, async (req, res) => {
+  const conf = RES_AREAS[req.query.area];
+  const rel = safeRelPath(req.query.file);
+  if (!conf || !rel) return res.status(400).json({ error: 'Unknown file.' });
+  const from = path.join(RES_DIR, conf.folder, ...rel.split('/'));
+  if (!fs.existsSync(from)) return res.status(404).json({ error: 'File not found.' });
+  try {
+    const bin = path.join(LIBRARY_DIR, '#deleted');
+    await fsp.mkdir(bin, { recursive: true });
+    await fsp.rename(from, path.join(bin, uniqueName(bin, path.basename(from))));
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// The files themselves. Teacher resources are for teachers only.
+app.use(
+  '/resources-files/:area',
+  requireLogin,
+  (req, res, next) => {
+    const conf = RES_AREAS[req.params.area];
+    if (!conf) return res.status(404).end();
+    if (conf.teacherOnly && req.role !== 'teacher') return res.status(403).end();
+    const parts = req.path.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+    if (parts.some((p) => isHiddenName(p))) return res.status(404).end();
+    express.static(path.join(RES_DIR, conf.folder), { dotfiles: 'deny', index: false, fallthrough: false, maxAge: '1h' })(req, res, next);
+  }
+);
+
 // Book files (PDF, audio, video). Supports seeking in audio/video.
 app.use(
   '/library',
   requireLogin,
   (req, res, next) => {
     const parts = req.path.split('/').filter(Boolean);
-    if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || /^book\.json/i.test(p))) {
+    if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || /^book\.json/i.test(p)) || decodeURIComponent(parts[0] || '') === '_resources') {
       return res.status(404).end();
     }
     next();

@@ -46,6 +46,9 @@ const ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',
+  folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
 };
 
@@ -118,4 +121,25 @@ function classToolItems() {
     { label: 'Scoreboard', icon: 'trophy', onClick: () => ClassTools.score() },
     { label: 'Whiteboard', icon: 'board', onClick: () => ClassTools.whiteboard() },
   ];
+}
+
+// The row of sections under the top bar: Books, Videos and (teachers) Teacher resources.
+function sectionNav(active, role) {
+  const nav = document.createElement('nav');
+  nav.className = 'section-nav';
+  const items = [
+    ['books', '/', 'book', 'Books'],
+    ['videos', '/videos', 'video', 'Videos'],
+    role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher resources'] : null,
+  ].filter(Boolean);
+  nav.innerHTML = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}">${icon(ic)}<span>${label}</span></a>`).join('');
+  const bar = document.querySelector('.topbar');
+  bar.parentNode.insertBefore(nav, bar.nextSibling);
+  return nav;
+}
+
+function fileSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  return (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
 }
