@@ -140,6 +140,8 @@
     render();
   }
 
+  // Show the section buttons straight away, so they are there even if loading fails.
+  sectionNav(isVideos ? 'videos' : 'teacher');
   load().then(() => {
     document.getElementById('site').textContent = data.siteName;
     document.title = `${isVideos ? 'Videos' : 'Teacher resources'} - ${data.siteName}`;

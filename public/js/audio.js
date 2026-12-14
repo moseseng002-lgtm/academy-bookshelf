@@ -187,11 +187,19 @@
 
   async function load() {
     data = await api('/api/resources');
+    if (!Array.isArray(data.audio)) {
+      // The pages were updated but the bookshelf program itself is still the old one.
+      const e = new Error('The bookshelf was updated, but the program is still running the old version. Close the bookshelf window on the PC and start it again, then reload this page.');
+      e.data = data;
+      throw e;
+    }
     groups = data.audio;
     renderTabs();
     renderTracks();
   }
 
+  // Show the section buttons straight away, so they are there even if loading fails.
+  sectionNav('audio');
   load().then(() => {
     $('site').textContent = data.siteName;
     document.title = `Audio - ${data.siteName}`;
@@ -200,7 +208,8 @@
     $('groupList').innerHTML = groups.filter((g) => !g.book).map((g) => `<option value="${escapeHtml(g.group)}">`).join('');
     pageMenu(data);
   }).catch((err) => {
-    pageMenu(null);
+    if (err.data) { $('site').textContent = err.data.siteName; sectionNav('audio', err.data.role); }
+    pageMenu(err.data || null);
     if (err.message !== 'Not logged in') $('tracks').innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
   });
 })();
