@@ -6,17 +6,51 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
 const shelvesEl = document.getElementById('shelves');
 const searchEl = document.getElementById('search');
 document.getElementById('logo').innerHTML = icon('book');
-const logoutBtn = document.getElementById('logout');
-logoutBtn.innerHTML = icon('logout') + '<span>Log out</span>';
-logoutBtn.addEventListener('click', logout);
+const menuBtn = document.getElementById('menuBtn');
+menuBtn.innerHTML = icon('menu') + '<span>Menu</span>';
+function buildShelfMenu(canManage) {
+  makeMenu(menuBtn, [
+    canManage && { label: 'Add a book', icon: 'plus', href: '/manage#add' },
+    canManage && { label: 'Manage books', icon: 'gear', href: '/manage' },
+    canManage && 'sep',
+    ...classToolItems(),
+    'sep',
+    { label: 'Log out', icon: 'logout', onClick: logout },
+  ]);
+}
+let canManage = false;
+let shelfTab = localStorage.getItem('shelf-tab') || 'All';
+const tabsEl = document.createElement('div');
+tabsEl.className = 'shelf-tabs';
+shelvesEl.parentNode.insertBefore(tabsEl, shelvesEl);
+
+// One tab for each shelf, plus "All books". With only one shelf, the tabs are the levels instead.
+const tabKey = (b) => (new Set(books.map((x) => x.shelf)).size > 1 ? b.shelf : b.level || 'Other');
+function renderTabs() {
+  const names = [...new Set(books.map(tabKey))];
+  if (!names.includes(shelfTab)) shelfTab = 'All';
+  tabsEl.classList.toggle('hidden', names.length < 2);
+  tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}">${n === 'All' ? 'All books' : escapeHtml(n)}</button>`).join('');
+}
+tabsEl.addEventListener('click', (e) => {
+  const b = e.target.closest('.shelf-tab');
+  if (!b) return;
+  shelfTab = b.dataset.shelf;
+  localStorage.setItem('shelf-tab', shelfTab);
+  renderTabs();
+  render(searchEl.value);
+});
 
 let books = [];
 
 function render(filter) {
   const q = (filter || '').trim().toLowerCase();
-  const shown = books.filter((b) => !q || `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q));
+  // A search looks through every shelf; otherwise only the chosen tab is shown.
+  const shown = books.filter((b) => (q ? `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
   if (!books.length) {
-    shelvesEl.innerHTML = '<div class="empty">No books yet. Put a folder with a PDF inside the library folder, then refresh this page.</div>';
+    shelvesEl.innerHTML = canManage
+      ? '<div class="empty">No books yet. <a href="/manage#add">Add your first book</a>.</div>'
+      : '<div class="empty">No books yet. Put a folder with a PDF inside the library folder, then refresh this page.</div>';
     return;
   }
   if (!shown.length) {
@@ -37,6 +71,16 @@ function render(filter) {
     for (const b of list) row.appendChild(bookCard(b));
     shelvesEl.appendChild(section);
   }
+  if (canManage && !q) shelvesEl.appendChild(addCard());
+}
+
+// Teachers see an "Add a book" card at the end of the shelves.
+function addCard() {
+  const a = document.createElement('a');
+  a.className = 'add-book';
+  a.href = '/manage#add';
+  a.innerHTML = `${icon('plus')}<span>Add a book</span>`;
+  return a;
 }
 
 function bookCard(b) {
@@ -109,7 +153,12 @@ try {
   document.getElementById('site').textContent = data.siteName;
   document.title = data.siteName;
   books = data.books;
+  canManage = Boolean(data.canManage);
+  buildShelfMenu(canManage);
+  sectionNav('books', data.role);
+  renderTabs();
   render('');
 } catch (err) {
+  buildShelfMenu(false);
   if (err.message !== 'Not logged in') shelvesEl.innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
 }

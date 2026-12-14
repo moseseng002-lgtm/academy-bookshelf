@@ -10,13 +10,17 @@
   <div class="reader" id="reader">
     <header class="reader-top">
       <a class="icon-btn" href="/" id="home" title="Back to the bookshelf"></a>
+      <button class="icon-btn" id="contentsBtn" title="Units, pages and bookmarks"></button>
       <div class="title" id="title">Loading...</div>
+      <button class="icon-btn hidden" id="switchBtn" title="Open the matching page in the other book"></button>
+      <button class="icon-btn" id="bookmarkBtn" title="Bookmark this page"></button>
       <div class="page-box">
         <button class="icon-btn" id="prevTop" title="Previous page"></button>
         <input id="pageInput" inputmode="numeric" aria-label="Page number">
         <span id="pageCount"></span>
         <button class="icon-btn" id="nextTop" title="Next page"></button>
       </div>
+      <button class="icon-btn" id="menuBtn" title="Menu"></button>
     </header>
 
     <div class="stage-wrap" id="stageWrap">
@@ -44,6 +48,7 @@
           <button class="chip active" data-rate="1">Normal</button>
           <button class="chip" data-rate="1.25">Fast</button>
           <button class="chip" id="loopBtn">Repeat</button>
+          <button class="chip" id="abBtn" title="Repeat one part: tap at the start, then at the end">A-B</button>
           <button class="chip hidden" id="readAlongBtn">Video</button>
         </div>
         <audio id="audio" preload="metadata"></audio>
@@ -102,12 +107,28 @@
         <div class="fb-hint" id="fbHint"></div>
       </div>
 
+      <div class="magnifier hidden" id="magnifier"><canvas></canvas></div>
+      <div class="focus-box hidden" id="focusBox"></div>
+
+      <aside class="drawer hidden" id="drawer">
+        <div class="drawer-head">
+          <div class="seg drawer-tabs">
+            <label><input type="radio" name="dtab" value="units" checked><span>Units</span></label>
+            <label><input type="radio" name="dtab" value="pages"><span>Pages</span></label>
+            <label><input type="radio" name="dtab" value="marks"><span>Bookmarks</span></label>
+          </div>
+          <button class="icon-btn" id="drawerClose" title="Close"></button>
+        </div>
+        <div class="drawer-body" id="drawerBody"></div>
+      </aside>
+
       <div class="toast hidden" id="toast"></div>
     </div>
 
     <nav class="toolbar" id="toolbar"></nav>
   </div>
   <script src="/js/common.js"></script>
+  <script src="/js/classtools.js"></script>
   <script type="module" src="/js/reader.js"></script>
 </body>
 </html>

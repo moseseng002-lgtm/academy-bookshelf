@@ -169,6 +169,8 @@ async function readBookFolder(folder) {
     startPage: Number(config.startPage) || 1,
     spread: config.spread !== false,
     hotspots: Array.isArray(config.hotspots) ? config.hotspots : [],
+    units: Array.isArray(config.units) ? config.units : [],
+    companion: typeof config.companion === 'string' ? config.companion : '',
     answers: Array.isArray(config.answers) ? config.answers : [],
     problem: config.problem || null,
   };
@@ -182,7 +184,7 @@ async function listBooks() {
     console.warn(`[bookshelf] Could not open the library folder ${LIBRARY_DIR}: ${err.message}`);
     return [];
   }
-  const folders = entries.filter((e) => e.isDirectory() && !isHiddenName(e.name)).map((e) => e.name);
+  const folders = entries.filter((e) => !isHiddenName(e.name) && isFolder(e)).map((e) => e.name);
   const books = (await Promise.all(folders.map(readBookFolder))).filter(Boolean);
   books.sort((a, b) => a.shelf.localeCompare(b.shelf) || a.order - b.order || a.title.localeCompare(b.title));
   return books;
@@ -245,6 +247,7 @@ app.get('/api/books', requireLogin, async (req, res) => {
   res.json({
     siteName: SITE_NAME,
     role: req.role,
+    canManage: req.role === 'teacher' && (await libraryWritable()),
     books: books.map((b) => ({
       id: b.id,
       title: b.title,
@@ -261,8 +264,35 @@ app.get('/api/books', requireLogin, async (req, res) => {
 
 // Only accept names of folders that really exist in the library.
 async function isBookFolder(id) {
-  const folders = (await fsp.readdir(LIBRARY_DIR).catch(() => [])).filter((n) => !isHiddenName(n));
-  return folders.includes(id);
+  const entries = await fsp.readdir(LIBRARY_DIR, { withFileTypes: true }).catch(() => []);
+  return entries.some((e) => e.name === id && !isHiddenName(e.name) && isFolder(e));
+}
+
+// A folder, or a shortcut (link) to a folder.
+function isFolder(entry) {
+  if (entry.name === '_resources') return false; // Videos and Teacher resources, not a book
+  if (entry.isDirectory()) return true;
+  if (!entry.isSymbolicLink()) return false;
+  try { return fs.statSync(path.join(LIBRARY_DIR, entry.name)).isDirectory(); } catch { return false; }
+}
+
+// The Student Book's partner (Workbook) and back: named in book.json as "companion",
+// otherwise found by swapping "Student Book" and "Workbook" in the title.
+function findCompanion(book, books) {
+  if (book.companion) return books.find((b) => b.id === book.companion) || null;
+  const norm = (t) => t.toLowerCase().replace(/student'?s? book|workbook|activity book/g, '#').replace(/\s+/g, ' ').trim();
+  if (!/student'?s? book|workbook|activity book/i.test(book.title)) return null;
+  const key = norm(book.title);
+  return books.find((b) => b.id !== book.id && norm(b.title) === key) || null;
+}
+
+async function libraryWritable() {
+  try {
+    await fsp.access(LIBRARY_DIR, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 app.get('/api/books/:id', requireLogin, async (req, res) => {
@@ -270,6 +300,7 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
   if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
   const book = await readBookFolder(id);
   if (!book) return res.status(404).json({ error: 'Book not found.' });
+  const companion = findCompanion(book, await listBooks());
 
   const dir = path.join(LIBRARY_DIR, id);
   const exists = (file) => fs.existsSync(path.join(dir, ...String(file).split('/')));
@@ -300,6 +331,10 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
       startPage: book.startPage,
       spread: book.spread,
       hotspots: visible.map(withUrl),
+      units: book.units
+        .filter((u) => u && Number(u.page) >= 1)
+        .map((u) => ({ title: String(u.title || '').slice(0, 80), page: Math.floor(Number(u.page)) })),
+      companion: companion ? { id: companion.id, title: companion.title, units: companion.units.map((u) => ({ title: String(u.title || '').slice(0, 80), page: Math.floor(Number(u.page)) })) } : null,
       // Students never receive the answers.
       answers: req.role === 'teacher' ? book.answers : [],
       problem: book.problem,
@@ -420,52 +455,519 @@ app.put('/api/books/:id/hotspots', requireTeacher, async (req, res) => {
   });
 });
 
-// Upload a sound or video file into the book's "audio" or "video" folder.
-// The file is sent as the request body; its name comes in ?name=
+// ---------------------------------------------------------------------------
+// Adding and managing books from the browser (teachers only)
+// ---------------------------------------------------------------------------
+const PDF_EXT = ['.pdf'];
+const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
+
+// A name that is safe as a folder or file name on Windows, Mac and the NAS.
+function safeName(name, max = 100) {
+  return String(name || '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[.@#~]+/, '')
+    .slice(0, max)
+    .replace(/[. ]+$/, '')
+    .trim();
+}
+
+// A path inside a book folder such as "audio/Unit_1/Track 1.mp3", or '' if it is not safe.
+function safeRelPath(p) {
+  const parts = String(p || '').replace(/\\/g, '/').split('/').filter((x) => x !== '' && x !== '.');
+  if (!parts.length || parts.length > 6) return '';
+  if (parts.some((x) => x === '..' || isHiddenName(x) || /[:*?"<>|\x00-\x1f]/.test(x) || x.length > 150)) return '';
+  return parts.join('/');
+}
+
+async function readConfig(dir) {
+  try {
+    return JSON.parse(await fsp.readFile(path.join(dir, 'book.json'), 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return {};
+    throw err;
+  }
+}
+
+async function writeConfig(dir, config) {
+  const file = path.join(dir, 'book.json');
+  if (fs.existsSync(file)) await fsp.copyFile(file, file + '.bak'); // keep the previous version, just in case
+  await fsp.writeFile(file, JSON.stringify(config, null, 2) + '\n');
+}
+
+// Save the request body (the uploaded file) to target. A half-finished upload never replaces a good file.
+function saveUpload(req, target) {
+  return new Promise((resolve, reject) => {
+    const partial = `${target}.${process.pid}-${Date.now()}.uploading`;
+    const out = fs.createWriteStream(partial);
+    let done = false;
+    const fail = (err) => {
+      if (done) return;
+      done = true;
+      out.destroy();
+      fs.rm(partial, { force: true }, () => {});
+      reject(err);
+    };
+    out.on('error', fail);
+    req.on('error', fail);
+    req.on('close', () => { if (!req.complete) fail(new Error('The upload was interrupted.')); });
+    out.on('finish', async () => {
+      if (done) return;
+      try {
+        await fsp.rename(partial, target);
+        done = true;
+        resolve();
+      } catch (err) {
+        fail(err);
+      }
+    });
+    req.pipe(out);
+  });
+}
+
+function uniqueName(dir, name) {
+  const ext = path.extname(name);
+  const stem = name.slice(0, name.length - ext.length);
+  let out = name;
+  for (let n = 2; fs.existsSync(path.join(dir, out)); n++) out = `${stem} (${n})${ext}`;
+  return out;
+}
+
+async function countFiles(dir, exts, depth = 0) {
+  if (depth > 4) return 0;
+  let n = 0;
+  for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (isHiddenName(e.name)) continue;
+    if (e.isDirectory()) n += await countFiles(path.join(dir, e.name), exts, depth + 1);
+    else if (exts.includes(path.extname(e.name).toLowerCase())) n += 1;
+  }
+  return n;
+}
+
+// Everything the Manage Books page needs, including folders that do not have a PDF yet.
+app.get('/api/manage', requireTeacher, async (req, res) => {
+  const entries = await fsp.readdir(LIBRARY_DIR, { withFileTypes: true }).catch(() => []);
+  const folders = entries.filter((e) => !isHiddenName(e.name) && isFolder(e)).map((e) => e.name);
+  const books = await Promise.all(folders.map(async (id) => {
+    const dir = path.join(LIBRARY_DIR, id);
+    const book = await readBookFolder(id);
+    let config = {};
+    try { config = await readConfig(dir); } catch { config = {}; }
+    return {
+      id,
+      title: (book && book.title) || config.title || titleFromFolder(id),
+      subtitle: (book && book.subtitle) || config.subtitle || '',
+      shelf: (book && book.shelf) || config.shelf || 'Books',
+      level: (book && book.level) || config.level || '',
+      hasPdf: Boolean(book),
+      coverUrl: book && book.cover ? fileUrl(id, book.cover) : null,
+      audio: await countFiles(dir, AUDIO_EXT),
+      video: await countFiles(dir, VIDEO_EXT),
+      buttons: book ? book.hotspots.length : 0,
+      problem: book ? book.problem : null,
+    };
+  }));
+  books.sort((a, b) => a.shelf.localeCompare(b.shelf) || a.title.localeCompare(b.title));
+  res.json({
+    writable: await libraryWritable(),
+    shelves: [...new Set(books.map((b) => b.shelf))].sort(),
+    books,
+  });
+});
+
+function bookDetails(body) {
+  const text = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+  const out = {};
+  for (const [key, max] of [['title', 120], ['subtitle', 120], ['shelf', 60], ['level', 40]]) {
+    if (body && body[key] !== undefined) out[key] = text(body[key], max);
+  }
+  if (body && body.color !== undefined) out.color = /^#[0-9a-f]{3,8}$/i.test(String(body.color)) ? String(body.color) : '';
+  return out;
+}
+
+// Make a new, empty book folder. The PDF is uploaded next.
+app.post('/api/books', requireTeacher, async (req, res) => {
+  const details = bookDetails(req.body);
+  if (!details.title) return res.status(400).json({ error: 'Please type the book title.' });
+  const base = safeName(details.title, 80) || 'New book';
+  try {
+    await fsp.mkdir(LIBRARY_DIR, { recursive: true });
+    const id = uniqueName(LIBRARY_DIR, base);
+    const dir = path.join(LIBRARY_DIR, id);
+    await fsp.mkdir(dir);
+    const config = { title: details.title };
+    for (const key of ['subtitle', 'shelf', 'level', 'color']) if (details[key]) config[key] = details[key];
+    config.hotspots = [];
+    await writeConfig(dir, config);
+    res.status(201).json({ id });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// Change a book's title, shelf, level and so on (everything else in book.json is kept).
+app.patch('/api/books/:id', requireTeacher, async (req, res) => {
+  const id = req.params.id;
+  if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
+  const dir = path.join(LIBRARY_DIR, id);
+  try {
+    const config = await readConfig(dir);
+    const details = bookDetails(req.body);
+    if (details.title === '') delete details.title;
+    for (const [key, value] of Object.entries(details)) {
+      if (value) config[key] = value;
+      else delete config[key];
+    }
+    await writeConfig(dir, config);
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof SyntaxError) return res.status(400).json({ error: 'book.json has a mistake in it, so it was not changed. Fix it first.' });
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// "Delete" moves the book into a hidden #deleted folder inside the library, so it can be brought back.
+app.delete('/api/books/:id', requireTeacher, async (req, res) => {
+  const id = req.params.id;
+  if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
+  try {
+    const bin = path.join(LIBRARY_DIR, '#deleted');
+    await fsp.mkdir(bin, { recursive: true });
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    await fsp.rename(path.join(LIBRARY_DIR, id), path.join(bin, uniqueName(bin, `${id} ${stamp}`)));
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// Upload one file into a book. The file is the request body; its name comes in ?name=
+//  - a PDF becomes the book's PDF,
+//  - a picture becomes the cover,
+//  - sound and video files go into the "audio" or "video" folder. With ?path= (from a folder upload)
+//    the sub-folders are kept, for example audio/Unit_1/Track_1-01.mp3, and a file with the same
+//    name is replaced. Without it a file is never replaced: "track.mp3" becomes "track (2).mp3".
 app.put('/api/books/:id/upload', requireTeacher, async (req, res) => {
   const id = req.params.id;
   if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
-  const original = path.basename(String(req.query.name || '')).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+  const original = safeName(path.basename(String(req.query.name || '').replace(/\\/g, '/')), 150);
   const ext = path.extname(original).toLowerCase();
-  if (!original || isHiddenName(original) || !MEDIA_EXT.includes(ext)) {
-    return res.status(400).json({ error: 'Please choose an MP3 (sound) or MP4 (video) file.' });
+  const bookDir = path.join(LIBRARY_DIR, id);
+  if (!original || ![...MEDIA_EXT, ...PDF_EXT, ...IMAGE_EXT].includes(ext)) {
+    return res.status(400).json({ error: 'Please choose a PDF, a picture (JPG or PNG), an MP3 (sound) or an MP4 (video) file.' });
   }
-  const folder = VIDEO_EXT.includes(ext) ? 'video' : 'audio';
-  const dir = path.join(LIBRARY_DIR, id, folder);
+  try {
+    if (PDF_EXT.includes(ext) || IMAGE_EXT.includes(ext)) {
+      const isPdf = PDF_EXT.includes(ext);
+      const name = isPdf ? original : `cover${ext}`;
+      await saveUpload(req, path.join(bookDir, name));
+      const config = await readConfig(bookDir);
+      if (isPdf) config.pdf = name;
+      else config.cover = name;
+      await writeConfig(bookDir, config);
+      return res.json({ file: name, type: isPdf ? 'pdf' : 'cover', url: fileUrl(id, name) });
+    }
+    const folder = VIDEO_EXT.includes(ext) ? 'video' : 'audio';
+    let rel = req.query.path ? safeRelPath(req.query.path) : '';
+    if (req.query.path && (!rel || path.extname(rel).toLowerCase() !== ext)) {
+      return res.status(400).json({ error: `This file's folder name is not allowed: ${String(req.query.path).slice(0, 100)}` });
+    }
+    let replace = Boolean(rel);
+    if (rel) {
+      // Keep the folders, but always inside "audio" or "video".
+      if (!['audio', 'video'].includes(rel.split('/')[0].toLowerCase())) rel = `${folder}/${rel}`;
+    } else {
+      rel = `${folder}/${original}`;
+    }
+    const target = path.join(bookDir, ...rel.split('/'));
+    await fsp.mkdir(path.dirname(target), { recursive: true });
+    if (!replace) {
+      const name = uniqueName(path.dirname(target), path.basename(target));
+      rel = `${path.posix.dirname(rel)}/${name}`;
+    }
+    await saveUpload(req, path.join(bookDir, ...rel.split('/')));
+    res.json({ file: rel, type: folder, url: fileUrl(id, rel) });
+  } catch (err) {
+    if (err instanceof SyntaxError) return res.status(400).json({ error: 'book.json has a mistake in it. Fix it first.' });
+    if (!res.headersSent) res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Adding books from a zip file (for example "ODBC6 books for the bookshelf.zip")
+// ---------------------------------------------------------------------------
+const yauzl = require('yauzl');
+const ZIP_KEEP_EXT = [...PDF_EXT, ...MEDIA_EXT, ...IMAGE_EXT];
+const ZIP_MAX_FILES = 20000;
+const ZIP_MAX_BYTES = 40 * 1024 ** 3;
+
+function openZip(file) {
+  return new Promise((resolve, reject) => {
+    yauzl.open(file, { lazyEntries: true, autoClose: false, validateEntrySizes: true, strictFileNames: false }, (err, zip) => (err ? reject(err) : resolve(zip)));
+  });
+}
+
+function zipEntries(zip) {
+  return new Promise((resolve, reject) => {
+    const list = [];
+    zip.on('entry', (e) => {
+      list.push(e);
+      if (list.length > ZIP_MAX_FILES * 2) return reject(new Error('This zip has too many files.'));
+      zip.readEntry();
+    });
+    zip.on('end', () => resolve(list));
+    zip.on('error', reject);
+    zip.readEntry();
+  });
+}
+
+function extractEntry(zip, entry, target) {
+  return new Promise((resolve, reject) => {
+    zip.openReadStream(entry, (err, stream) => {
+      if (err) return reject(err);
+      const partial = `${target}.${process.pid}.unzipping`;
+      const out = fs.createWriteStream(partial);
+      const fail = (e) => { out.destroy(); fs.rm(partial, { force: true }, () => {}); reject(e); };
+      stream.on('error', fail);
+      out.on('error', fail);
+      out.on('finish', () => fsp.rename(partial, target).then(resolve, fail));
+      stream.pipe(out);
+    });
+  });
+}
+
+// Work out which books are in the zip. It can hold one book (a PDF at the top),
+// several book folders, or book folders inside one outer folder.
+function planZip(names, zipName) {
+  let files = names.filter((n) => !n.split('/').includes('__MACOSX')).map((n) => ({ from: n, to: n }));
+  const top = (f) => f.to.split('/')[0];
+  const isBookFile = (f) => !f.to.includes('/') && (f.to.toLowerCase().endsWith('.pdf') || f.to === 'book.json');
+  const strip = (list) => list.map((f) => ({ from: f.from, to: f.to.split('/').slice(1).join('/') }));
+  for (let i = 0; i < 3; i++) {
+    if (files.some(isBookFile)) break;
+    const tops = new Set(files.map(top));
+    if (tops.size !== 1 || files.some((f) => !f.to.includes('/'))) break;
+    // One outer folder: it is either a book itself or a folder of books.
+    const inner = strip(files);
+    if (inner.some(isBookFile)) return [{ folder: [...tops][0], files: inner }];
+    files = inner;
+  }
+  if (files.some(isBookFile)) {
+    return [{ folder: safeName(zipName.replace(/\.zip$/i, ''), 80) || 'New book', files }];
+  }
+  const groups = new Map();
+  for (const f of files) {
+    if (!f.to.includes('/')) continue;
+    if (!groups.has(top(f))) groups.set(top(f), []);
+    groups.get(top(f)).push(f);
+  }
+  return [...groups].map(([folder, list]) => ({ folder, files: strip(list) }));
+}
+
+async function importZip(file, zipName) {
+  const zip = await openZip(file);
+  try {
+    const entries = (await zipEntries(zip)).filter((e) => !/\/$/.test(e.fileName));
+    if (entries.length > ZIP_MAX_FILES) throw new Error('This zip has too many files.');
+    const total = entries.reduce((sum, e) => sum + e.uncompressedSize, 0);
+    if (total > ZIP_MAX_BYTES) throw new Error('This zip is too big to unpack.');
+    // The plan works on cleaned-up names; remember which zip entry each name came from.
+    const byName = new Map();
+    for (const e of entries) {
+      const clean = safeRelPath(e.fileName);
+      if (clean && !byName.has(clean)) byName.set(clean, e);
+    }
+    const plan = planZip([...byName.keys()], zipName);
+    const report = [];
+    for (const book of plan) {
+      const folder = safeName(book.folder, 100);
+      if (!folder || isHiddenName(folder)) continue;
+      const dir = path.join(LIBRARY_DIR, folder);
+      const existed = fs.existsSync(dir);
+      const keep = book.files.filter(({ to }) => {
+        const ext = path.extname(to).toLowerCase();
+        return to === 'book.json' || ZIP_KEEP_EXT.includes(ext);
+      });
+      const hasPdf = keep.some(({ to }) => !to.includes('/') && to.toLowerCase().endsWith('.pdf'));
+      if (!existed && !hasPdf) {
+        report.push({ id: folder, skipped: 'No PDF in this folder, and there is no book with this name yet.' });
+        continue;
+      }
+      await fsp.mkdir(dir, { recursive: true });
+      let added = 0;
+      for (const { from, to } of keep) {
+        const entry = byName.get(from);
+        if (!entry) continue;
+        const target = path.join(dir, ...to.split('/'));
+        if (!target.startsWith(dir + path.sep)) continue;
+        await fsp.mkdir(path.dirname(target), { recursive: true });
+        if (to === 'book.json' && fs.existsSync(target)) await fsp.copyFile(target, target + '.bak');
+        await extractEntry(zip, entry, target);
+        added += 1;
+      }
+      report.push({ id: folder, files: added, updated: existed });
+    }
+    return report;
+  } finally {
+    zip.close();
+  }
+}
+
+app.put('/api/library/import', requireTeacher, async (req, res) => {
+  const zipName = path.basename(String(req.query.name || 'books.zip'));
+  if (!zipName.toLowerCase().endsWith('.zip')) return res.status(400).json({ error: 'Please choose a .zip file.' });
+  const work = path.join(LIBRARY_DIR, '#uploads');
+  let tmp = null;
+  try {
+    await fsp.mkdir(work, { recursive: true });
+    tmp = path.join(work, `upload-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.zip`);
+    await saveUpload(req, tmp);
+    const books = await importZip(tmp, zipName);
+    if (!books.length) return res.status(400).json({ error: 'No books were found in this zip. Each book needs a folder with a PDF inside.' });
+    res.json({ books });
+  } catch (err) {
+    if (res.headersSent) return;
+    if (err && /zip|central directory|signature/i.test(err.message) && !err.code) {
+      return res.status(400).json({ error: `This zip could not be opened: ${err.message}` });
+    }
+    res.status(500).json({ error: explainWriteError(err) });
+  } finally {
+    if (tmp) fs.rm(tmp, { force: true }, () => {});
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Videos and Teacher resources (the other sections beside Books)
+// ---------------------------------------------------------------------------
+// They live in the "_resources" folder inside the library:
+//   _resources/videos/<group>/<file>    videos for everyone (teachers and students)
+//   _resources/teacher/<group>/<file>   worksheets, tests and other files, teachers only
+// The books' own videos (each book's "video" folder) are shown in Videos too.
+const RES_DIR = path.join(LIBRARY_DIR, '_resources');
+const RES_AREAS = {
+  videos: { folder: 'videos', ext: VIDEO_EXT, teacherOnly: false },
+  teacher: {
+    folder: 'teacher',
+    ext: [...PDF_EXT, ...IMAGE_EXT, ...MEDIA_EXT, '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.hwp', '.hwpx', '.txt', '.zip'],
+    teacherOnly: true,
+  },
+};
+
+function resUrl(area, rel) {
+  return `/resources-files/${area}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+function niceTitle(file) {
+  return path.basename(file, path.extname(file)).replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+async function listArea(area) {
+  const conf = RES_AREAS[area];
+  const dir = path.join(RES_DIR, conf.folder);
+  const groups = new Map();
+  const walk = async (sub, depth) => {
+    if (depth > 2) return;
+    const entries = await fsp.readdir(path.join(dir, ...sub), { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      if (isHiddenName(e.name)) continue;
+      if (e.isDirectory()) await walk([...sub, e.name], depth + 1);
+      else if (conf.ext.includes(path.extname(e.name).toLowerCase())) {
+        const group = sub[0] || 'Other';
+        const rel = [...sub, e.name].join('/');
+        const stat = await fsp.stat(path.join(dir, ...sub, e.name)).catch(() => null);
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push({ title: niceTitle(e.name), file: rel, url: resUrl(area, rel), ext: path.extname(e.name).slice(1).toLowerCase(), size: stat ? stat.size : 0 });
+      }
+    }
+  };
+  await walk([], 0);
+  const out = [...groups].map(([group, items]) => ({ group, items: items.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true })) }));
+  return out.sort((a, b) => a.group.localeCompare(b.group, undefined, { numeric: true }));
+}
+
+// The videos in each book's own "video" folder (not the read-along videos in its sub-folders).
+async function bookVideos() {
+  const out = [];
+  for (const book of await listBooks()) {
+    const dir = path.join(LIBRARY_DIR, book.id, 'video');
+    const files = (await fsp.readdir(dir, { withFileTypes: true }).catch(() => []))
+      .filter((e) => e.isFile() && !isHiddenName(e.name) && VIDEO_EXT.includes(path.extname(e.name).toLowerCase()))
+      .map((e) => e.name)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    if (files.length) {
+      out.push({
+        group: book.title,
+        book: book.id,
+        items: files.map((f) => ({ title: niceTitle(f).replace(/^unit (\d+)$/i, 'Unit $1'), file: `video/${f}`, url: fileUrl(book.id, `video/${f}`), ext: path.extname(f).slice(1) })),
+      });
+    }
+  }
+  return out;
+}
+
+app.get('/api/resources', requireLogin, async (req, res) => {
+  const teacher = req.role === 'teacher';
+  res.json({
+    siteName: SITE_NAME,
+    role: req.role,
+    canManage: teacher && (await libraryWritable()),
+    videos: [...(await listArea('videos')), ...(await bookVideos())],
+    teacher: teacher ? await listArea('teacher') : [],
+  });
+});
+
+// Upload a file into Videos or Teacher resources: ?area=videos|teacher&group=Bridging Course 1&name=file
+app.put('/api/resources/upload', requireTeacher, async (req, res) => {
+  const conf = RES_AREAS[req.query.area];
+  if (!conf) return res.status(400).json({ error: 'Unknown section.' });
+  const name = safeName(path.basename(String(req.query.name || '').replace(/\\/g, '/')), 150);
+  const ext = path.extname(name).toLowerCase();
+  if (!name || !conf.ext.includes(ext)) {
+    return res.status(400).json({ error: req.query.area === 'videos' ? 'Please choose an MP4 video.' : 'This kind of file cannot be added here.' });
+  }
+  const group = safeName(req.query.group || '', 60) || 'Other';
+  const dir = path.join(RES_DIR, conf.folder, group);
   try {
     await fsp.mkdir(dir, { recursive: true });
+    const file = uniqueName(dir, name);
+    await saveUpload(req, path.join(dir, file));
+    res.json({ file: `${group}/${file}`, url: resUrl(req.query.area, `${group}/${file}`) });
   } catch (err) {
-    return res.status(500).json({ error: explainWriteError(err) });
-  }
-  // Never overwrite: "track.mp3" becomes "track (2).mp3" if the name is taken.
-  const stem = original.slice(0, original.length - ext.length);
-  let name = original;
-  for (let n = 2; fs.existsSync(path.join(dir, name)); n++) name = `${stem} (${n})${ext}`;
-  const target = path.join(dir, name);
-  const partial = target + '.uploading';
-  const out = fs.createWriteStream(partial);
-  let failed = false;
-  const fail = (err) => {
-    if (failed) return;
-    failed = true;
-    out.destroy();
-    fs.rm(partial, { force: true }, () => {});
     if (!res.headersSent) res.status(500).json({ error: explainWriteError(err) });
-  };
-  out.on('error', fail);
-  req.on('error', fail);
-  req.on('aborted', () => fail(new Error('The upload was interrupted.')));
-  out.on('finish', async () => {
-    if (failed) return;
-    try {
-      await fsp.rename(partial, target);
-      res.json({ file: `${folder}/${name}`, type: folder, url: fileUrl(id, `${folder}/${name}`) });
-    } catch (err) {
-      fail(err);
-    }
-  });
-  req.pipe(out);
+  }
 });
+
+// Remove a file from Videos or Teacher resources (it is moved into the library's #deleted folder).
+app.delete('/api/resources', requireTeacher, async (req, res) => {
+  const conf = RES_AREAS[req.query.area];
+  const rel = safeRelPath(req.query.file);
+  if (!conf || !rel) return res.status(400).json({ error: 'Unknown file.' });
+  const from = path.join(RES_DIR, conf.folder, ...rel.split('/'));
+  if (!fs.existsSync(from)) return res.status(404).json({ error: 'File not found.' });
+  try {
+    const bin = path.join(LIBRARY_DIR, '#deleted');
+    await fsp.mkdir(bin, { recursive: true });
+    await fsp.rename(from, path.join(bin, uniqueName(bin, path.basename(from))));
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// The files themselves. Teacher resources are for teachers only.
+app.use(
+  '/resources-files/:area',
+  requireLogin,
+  (req, res, next) => {
+    const conf = RES_AREAS[req.params.area];
+    if (!conf) return res.status(404).end();
+    if (conf.teacherOnly && req.role !== 'teacher') return res.status(403).end();
+    const parts = req.path.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+    if (parts.some((p) => isHiddenName(p))) return res.status(404).end();
+    express.static(path.join(RES_DIR, conf.folder), { dotfiles: 'deny', index: false, fallthrough: false, maxAge: '1h' })(req, res, next);
+  }
+);
 
 // Book files (PDF, audio, video). Supports seeking in audio/video.
 app.use(
@@ -473,7 +975,7 @@ app.use(
   requireLogin,
   (req, res, next) => {
     const parts = req.path.split('/').filter(Boolean);
-    if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || /^book\.json/i.test(p))) {
+    if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || /^book\.json/i.test(p)) || decodeURIComponent(parts[0] || '') === '_resources') {
       return res.status(404).end();
     }
     next();

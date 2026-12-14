@@ -186,12 +186,41 @@ Ask whoever looks after the network to give this PC a **fixed IP address**, so t
 | Undo / Clear | Take back the last change, or clear all drawings on the pages you see. |
 | Spotlight | Darken everything except a circle. Drag the circle. Use Smaller and Bigger to change its size. |
 | Cover | Pull the orange handle down or up to hide or show part of the page. |
+| Focus | Drag a box around an activity and it fills the screen. Buttons, answer boxes and pens still work. **Fit** goes back. |
+| Magnifier | A round lens that shows the page bigger. Drag it over the part you want. |
 | Answers | Show or hide the answers on this book (teachers only, and only if the book has answers). |
 | Smaller / Fit / Bigger | Zoom. Fit goes back to the whole page. |
 | Pages | Switch between one page and two pages. |
 | Full | Full screen on and off. |
 | Toolbar | Move the toolbar to the bottom, left or right. |
 | Buttons | Add, move, change or delete sound, video and answer buttons (teachers only). See [section 4](#4-add-play-buttons-and-answers). |
+
+**The top bar of a book**
+
+| Button | What it does |
+| --- | --- |
+| ☰ (next to Books) | Units, Pages and Bookmarks: jump to a unit, tap a small picture of any page, or open a bookmarked page. |
+| Workbook / Student Book | Opens the same unit in the other book of the pair. It appears when the shelf has both books, for example "Bridging Course 6 Student Book" and "Bridging Course 6 Workbook". |
+| Bookmark | Keeps this page in the Bookmarks list (saved on this smartboard). |
+| Menu | Focus, Magnifier, sticky notes (teachers), and the class tools. |
+
+**Sticky notes (teachers):** Menu > **Add a sticky note**, then tap the page. Type in the note, drag it by its top bar,
+change its colour with the dot, make it small with the note icon, or delete it with the cross. Notes are saved on that
+smartboard only, and students never see them. Menu > **Show or hide my notes** hides them during class.
+
+**A-B repeat:** in the sound player, tap **A-B** where the part should start, then tap again where it should end. That part
+plays again and again. Tap a third time to stop.
+
+**Class tools** (in the Menu on every page): a **Timer** with a sound at the end, a **Name picker** that picks a student at
+random (type your class lists once; they are saved on that smartboard), a **Scoreboard** for 2 to 6 teams, and a
+**Whiteboard** with blank, lined, grid and 4-line handwriting paper. Each tool opens in a small window you can drag.
+
+**Sections:** the bar under the title has **Books**, **Videos** and **Teacher resources** (teachers only).
+On Books, the tabs pick a shelf (or a level, when all books are on one shelf).
+**Videos** shows every book's own videos (from its `video` folder) and any videos added on that page, for teachers and students.
+**Teacher resources** holds worksheets, tests and other files (PDF, Word, PowerPoint, Excel, Hangul, pictures, sound) that only
+teachers can see. On both pages teachers can add files in groups, such as "Bridging Course 1", and remove them.
+These files are kept in the `_resources` folder inside the library.
 
 Keyboard (if the smartboard has one): left and right arrows turn pages, `+` and `-` zoom, `0` fits, `f` is full screen,
 `Esc` closes the spotlight or cover.
@@ -200,7 +229,20 @@ Keyboard (if the smartboard has one): left and right arrows turn pages, `+` and 
 
 ## 3. Add a book
 
-Each book is **one folder** inside `bookshelf/library`. The simplest book is a folder with just a PDF in it:
+**The easy way: from the bookshelf.** Log in with the teacher password, open **Menu > Add a book**, type the title,
+choose the PDF, and tap **Add book**. You can add the sound and video files at the same time, one by one or a whole
+folder at once. **Menu > Manage books** lists every book. There you can change a book's title, shelf and level, add more
+files, or delete it. A deleted book is moved into a hidden `#deleted` folder in the library, so it can be brought back.
+
+**Book zips:** for a ready-made zip, such as *ODBC6 books for the bookshelf.zip*, use **Add books from a zip file** on the
+Manage books page. Every book in the zip is added. A book that is already on the shelf is updated: files with the same name are
+replaced, and the old book.json is kept as book.json.bak.
+
+> On a NAS with Container Manager, the bookshelf can only add books if the library folder is not read-only.
+> In docker-compose.yml, remove `:ro` from the end of the `volumes` line, then rebuild the project.
+> On a Windows PC this already works.
+
+**By hand:** each book is **one folder** inside `bookshelf/library`. The simplest book is a folder with just a PDF in it:
 
 ```
 library/
@@ -259,6 +301,8 @@ The [sample book's book.json](sample-library/sample-book/book.json) is a good on
 | `order` | A number to sort books on a shelf (1 comes first). |
 | `spread` | `false` to open the book one page at a time. |
 | `pageOffset` | If the printed page numbers are different from the PDF page numbers. For example, if printed page 1 is the 3rd page of the PDF, use `2`. Then teachers can type the printed page number to jump to it. |
+| `units` | The unit list for the Units menu and the Workbook / Student Book button, such as `[{ "title": "Unit 1", "page": 6 }]`. `tools/add_units.py` can make it from the PDF. |
+| `companion` | The folder name of the other book of a pair, if the titles do not say "Student Book" and "Workbook". |
 | `hotspots` | The play buttons (next section). |
 | `answers` | The answers (next section). |
 
@@ -351,6 +395,23 @@ matching book folder on the NAS, replacing the old one, and refresh the book.
 - Sound buttons can have a read-along video too: give the script the folder with `--read-along BOOK_FOLDER/video/read-along`
   and each sound button gets the video with the same track number. A **Video** button then shows in the audio player.
 - Matching activities with dots ("Match the owners to their pets") draw red lines between the right dots when the answers are shown.
+
+### Bridging Course 6 (ODBC6)
+
+`tools/odbc6_buttons.py` does the same for Bridging Course 6, from its "SB/WB Answer Key and Scripts" PDF:
+
+```
+python3 tools/odbc6_buttons.py ODBC6_SB_WB_Answer_Key_and_Scripts.pdf OUT_DIR --student-book ODBC6_Student_Book.pdf --workbook ODBC6_Workbook.pdf
+```
+
+- Answer buttons and boxes come from the "pN A ..." lines of the answer key.
+- Each "♫ Teacher" or "♫ Script" mark gets a sound button for `audio/Unit_N/Track_N-NN_Name.mp3` (grey until the
+  recording is in the book's `audio` folder). Each "♫ Video" mark gets a video button for `video/unit-N.mp4`.
+- Listening activities also get a **Script** button for the teacher, with the audio script to read aloud.
+
+**Unit lists:** `tools/add_units.py "path/to/Book folder" --write` finds where each unit starts and saves the list in book.json,
+for the Units menu and the Workbook / Student Book button. For a Workbook, add `--titles-from "path/to/Student Book folder"`
+to use the Student Book's unit names.
 
 ### Doing it by hand in book.json
 
@@ -484,5 +545,5 @@ The same settings can go in a `settings.json` file next to `server.js` (see `set
 `start-bookshelf.bat` (Windows) and `start-bookshelf.sh` (NAS Task Scheduler) start it without Docker. The workflow also publishes
 `academy-bookshelf.zip` (app with its packages included) as the `latest` GitHub release.
 
-**Ideas for later:** an editor to place play buttons by dragging instead of editing book.json, teacher accounts,
-saving drawings on the NAS so they follow the teacher between rooms, and a page thumbnail strip.
+**Ideas for later:** teacher and student accounts, voice recording to compare with the track, checking students'
+answers, and saving drawings, notes and bookmarks on the NAS so they follow the teacher between rooms.

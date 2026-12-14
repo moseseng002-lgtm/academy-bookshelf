@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage books</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="manage-page">
+  <header class="topbar">
+    <a class="icon-btn" href="/" id="home" title="Back to the bookshelf"></a>
+    <h1>Manage books</h1>
+    <button class="btn secondary" id="menuBtn" type="button"></button>
+  </header>
+  <main class="manage">
+    <div class="notice warn hidden" id="readOnly">
+      <b>The bookshelf can't save files in the library folder right now.</b>
+      On a Synology NAS with Container Manager, remove <code>:ro</code> from the <code>volumes</code> line in docker-compose.yml and build the project again.
+      On a Windows PC, check that the library folder is not read-only and that this PC can change files in it.
+    </div>
+
+    <section class="card" id="add">
+      <h2>Add a new book</h2>
+      <p class="muted">Choose the book's PDF and give it a title. The sound and video files can be added now or later.</p>
+      <form id="addForm" class="form-grid">
+        <label class="field">Title<input id="fTitle" required maxlength="120" placeholder="For example: Bridging Course 2 Student Book"></label>
+        <label class="field">Shelf<input id="fShelf" list="shelfList" maxlength="60" placeholder="For example: Bridging Course"></label>
+        <label class="field">Level<input id="fLevel" maxlength="40" placeholder="For example: Level 2"></label>
+        <label class="field">Subtitle (optional)<input id="fSubtitle" maxlength="120"></label>
+        <label class="field file-field">The book's PDF<input id="fPdf" type="file" accept=".pdf,application/pdf" required></label>
+        <label class="field file-field">Cover picture (optional)<input id="fCover" type="file" accept=".jpg,.jpeg,.png,.webp,image/*"></label>
+        <label class="field file-field">Sound and video files (optional)<input id="fMedia" type="file" multiple accept=".mp3,.m4a,.aac,.wav,.ogg,.mp4,.m4v,.webm,.mov,audio/*,video/*"></label>
+        <label class="field file-field">Or a whole folder of sound and video files<input id="fMediaFolder" type="file" webkitdirectory multiple></label>
+        <div class="form-actions"><button class="btn" type="submit" id="addBtn">Add book</button></div>
+      </form>
+      <div class="progress-list" id="addProgress"></div>
+    </section>
+
+    <section class="card" id="zip">
+      <h2>Add books from a zip file</h2>
+      <p class="muted">Use this for ready-made book zips, such as <i>ODBC6 books for the bookshelf.zip</i>.
+        Each book in the zip is a folder with its PDF, book.json, and audio and video folders. A book that is already on the shelf is
+        updated: its files are replaced by the ones in the zip, and the old book.json is kept as book.json.bak.</p>
+      <div class="form-grid">
+        <label class="field file-field">Zip file<input id="zipFile" type="file" accept=".zip,application/zip"></label>
+        <div class="form-actions"><button class="btn" id="zipBtn" type="button">Upload and add</button></div>
+      </div>
+      <div class="progress-list" id="zipProgress"></div>
+    </section>
+
+    <section class="card">
+      <h2>Books on the shelf</h2>
+      <input class="search manage-search" id="search" type="search" placeholder="Find a book">
+      <div class="book-list" id="bookList"><div class="empty">Loading...</div></div>
+    </section>
+  </main>
+  <datalist id="shelfList"></datalist>
+  <script src="/js/common.js"></script>
+  <script src="/js/classtools.js"></script>
+  <script src="/js/manage.js"></script>
+</body>
+</html>

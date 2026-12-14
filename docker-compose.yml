@@ -17,5 +17,5 @@ services:
       SESSION_SECRET: "change-this-to-any-long-random-text" # CHANGE ME (keeps people logged in after a restart)
     volumes:
       # The folder on the NAS that holds your books. ":ro" means the app can only read it.
-      # Remove ":ro" if teachers should add play buttons and upload audio from the bookshelf.
+      # Remove ":ro" if teachers should add books, play buttons and audio from the bookshelf (Menu > Add a book).
       - /volume1/bookshelf/library:/library:ro   # CHANGE ME if your folder is somewhere else

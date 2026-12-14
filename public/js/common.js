@@ -31,6 +31,24 @@ const ICONS = {
   rewind: '<path d="M11 18l-7-6 7-6z"/><path d="M20 18l-7-6 7-6z"/>',
   logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 6 5"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4"/><path d="M12 13v4M8 21h8M9 17h6v4H9z"/>',
+  board: '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20l2-4M16 20l-2-4M7 9c2-2 3 2 5 0s3-1 5 0"/>',
+  magnify: '<circle cx="10" cy="10" r="6"/><path d="M21 21l-6.5-6.5"/><path d="M7.5 10h5M10 7.5v5"/>',
+  focus: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
+  swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  note: '<path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',
+  folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
 };
 
@@ -57,4 +75,71 @@ async function api(url, options) {
 async function logout() {
   await fetch('/api/logout', { method: 'POST' });
   location.href = '/login';
+}
+
+// A dropdown menu under a button. items: [{ label, icon, href | onClick, teacherOnly }] or 'sep'.
+function makeMenu(button, items) {
+  const wrap = document.createElement('div');
+  wrap.className = 'menu hidden';
+  wrap.setAttribute('role', 'menu');
+  wrap.innerHTML = items.filter(Boolean).map((it, i) => {
+    if (it === 'sep') return '<div class="menu-sep"></div>';
+    if (it.heading) return `<div class="menu-heading">${escapeHtml(it.heading)}</div>`;
+    const inner = `${it.icon ? icon(it.icon) : ''}<span>${escapeHtml(it.label)}</span>`;
+    return it.href
+      ? `<a class="menu-item" role="menuitem" href="${escapeHtml(it.href)}">${inner}</a>`
+      : `<button class="menu-item" role="menuitem" data-i="${i}">${inner}</button>`;
+  }).join('');
+  button.parentNode.insertBefore(wrap, button.nextSibling);
+  button.parentNode.classList.add('menu-anchor');
+  button.setAttribute('aria-haspopup', 'true');
+  const list = items.filter(Boolean);
+  const hide = () => { wrap.classList.add('hidden'); button.classList.remove('open'); };
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const show = wrap.classList.contains('hidden');
+    document.querySelectorAll('.menu').forEach((m) => m.classList.add('hidden'));
+    wrap.classList.toggle('hidden', !show);
+    button.classList.toggle('open', show);
+  });
+  wrap.addEventListener('click', (e) => {
+    const b = e.target.closest('button.menu-item');
+    hide();
+    if (b) list[Number(b.dataset.i)].onClick();
+  });
+  document.addEventListener('pointerdown', (e) => { if (!wrap.contains(e.target) && e.target !== button && !button.contains(e.target)) hide(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  return wrap;
+}
+
+// The menu items for the class tools (see classtools.js).
+function classToolItems() {
+  return [
+    { heading: 'Class tools' },
+    { label: 'Timer', icon: 'timer', onClick: () => ClassTools.timer() },
+    { label: 'Name picker', icon: 'people', onClick: () => ClassTools.names() },
+    { label: 'Scoreboard', icon: 'trophy', onClick: () => ClassTools.score() },
+    { label: 'Whiteboard', icon: 'board', onClick: () => ClassTools.whiteboard() },
+  ];
+}
+
+// The row of sections under the top bar: Books, Videos and (teachers) Teacher resources.
+function sectionNav(active, role) {
+  const nav = document.createElement('nav');
+  nav.className = 'section-nav';
+  const items = [
+    ['books', '/', 'book', 'Books'],
+    ['videos', '/videos', 'video', 'Videos'],
+    role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher resources'] : null,
+  ].filter(Boolean);
+  nav.innerHTML = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}">${icon(ic)}<span>${label}</span></a>`).join('');
+  const bar = document.querySelector('.topbar');
+  bar.parentNode.insertBefore(nav, bar.nextSibling);
+  return nav;
+}
+
+function fileSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  return (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
 }
