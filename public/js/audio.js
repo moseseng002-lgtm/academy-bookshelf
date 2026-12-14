@@ -46,22 +46,33 @@
       if (!items.length) continue;
       const box = document.createElement('section');
       box.className = 'track-book';
-      box.innerHTML = `<h2>${escapeHtml(g.group)}${g.book ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}</h2>`;
+      const head = document.createElement('h2');
+      head.innerHTML = `<span class="fold-title">${escapeHtml(g.group)}</span>${g.book ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}`;
+      const body = document.createElement('div');
+      box.append(head, body);
+      // While searching, everything found is shown open and nothing is remembered.
+      makeFold(head, body, { page: 'audio', key: g.group, count: items.length, remember: !q });
       let section = null;
       let list = null;
+      let unitIndex = 0;
       for (const it of items) {
         const sec = it.section || '';
         if (!list || sec !== section) {
           section = sec;
+          list = document.createElement('div');
+          list.className = 'track-list';
           if (sec) {
             const h = document.createElement('h3');
             h.className = 'track-unit';
-            h.textContent = sec;
-            box.appendChild(h);
+            h.innerHTML = `<span class="fold-title">${escapeHtml(sec)}</span>`;
+            body.append(h, list);
+            const n = items.filter((x) => (x.section || '') === sec).length;
+            makeFold(h, list, { page: 'audio', key: `${g.group}|${sec}`, open: unitIndex === 0, count: n, remember: !q });
+            if (q) h.fold(true, false);
+            unitIndex++;
+          } else {
+            body.appendChild(list);
           }
-          list = document.createElement('div');
-          list.className = 'track-list';
-          box.appendChild(list);
         }
         const track = { ...it, group: g.group, book: g.book };
         queue.push(track);
@@ -69,6 +80,8 @@
       }
       el.appendChild(box);
     }
+    // Open all / Close all work on the units, so the book stays open.
+    foldBar(el, el.querySelector('.track-unit') ? '.track-unit' : '.fold-head');
     if (!queue.length) {
       el.innerHTML = `<div class="empty">${q ? 'No tracks match your search.' : 'No audio yet.' + (data.canManage ? ' Add a book with sound files, or add audio above.' : '')}</div>`;
     }
@@ -105,6 +118,13 @@
       const on = playing && r.dataset.url === playing.url;
       r.classList.toggle('current', Boolean(on));
       r.querySelector('.track-play').innerHTML = icon(on && !audio.paused ? 'pause' : 'play');
+      // Play all moves into the next unit: open it so the playing track can be seen.
+      if (on) {
+        for (let box = r.closest('[hidden]'); box; box = box.parentElement && box.parentElement.closest('[hidden]')) {
+          const head = box.previousElementSibling;
+          if (head && head.fold) head.fold(true, false); else break;
+        }
+      }
     });
   }
 
@@ -201,14 +221,14 @@
   // Show the section buttons straight away, so they are there even if loading fails.
   sectionNav('audio');
   load().then(() => {
-    $('site').textContent = data.siteName;
+    setSiteName(data.siteName);
     document.title = `Audio - ${data.siteName}`;
     sectionNav('audio', data.role);
     if (data.canManage) setupUploadToggle('Add audio');
     $('groupList').innerHTML = groups.filter((g) => !g.book).map((g) => `<option value="${escapeHtml(g.group)}">`).join('');
     pageMenu(data);
   }).catch((err) => {
-    if (err.data) { $('site').textContent = err.data.siteName; sectionNav('audio', err.data.role); }
+    if (err.data) { setSiteName(err.data.siteName); sectionNav('audio', err.data.role); }
     pageMenu(err.data || null);
     if (err.message !== 'Not logged in') $('tracks').innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
   });

@@ -136,23 +136,37 @@ function sectionNav(active, role) {
     const brand = bar.querySelector('.brand, h1');
     brand.after(nav);
   }
+  if (role) { try { localStorage.setItem('nav-role', role); } catch (e) { /* private mode */ } }
   const items = [
     ['books', '/', 'book', 'Books'],
     ['videos', '/videos', 'video', 'Videos'],
     ['audio', '/audio', 'audio', 'Audio'],
     role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher<span class="tab-more"> resources</span>'] : null,
   ].filter(Boolean);
-  nav.innerHTML = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}"${id === active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
+  const html = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}"${id === active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
+  if (nav.innerHTML !== html) nav.innerHTML = html;
   fitTopbar();
   if (!sectionNav.watching) {
     sectionNav.watching = true;
     window.addEventListener('resize', fitTopbar);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTopbar);
   }
   return nav;
 }
 
-// When the section buttons do not fit, first shrink the academy name to just the logo,
-// then (if that is not enough) put the buttons on their own row instead of cutting them off. Checked again whenever the window changes size.
+// Show the academy name, and remember it so the next page can show it straight away.
+function setSiteName(name) {
+  const el = document.getElementById('site');
+  if (!el || !name) return;
+  if (el.textContent !== name) el.textContent = name;
+  try { localStorage.setItem('site-name', name); } catch (e) { /* private mode */ }
+  fitTopbar();
+}
+
+// Make the header fit without cutting anything off. Step by step, only as far as needed:
+// 1. everything on one row; 2. a smaller academy name on two lines and a narrower search box;
+// 3. only the logo instead of the name; 4. the section buttons on their own row.
+const TOPBAR_STEPS = ['', 'compact', 'compact logo-only', 'stacked'];
 function fitTopbar() {
   const nav = document.getElementById('sections');
   const bar = nav && nav.closest('.topbar');
@@ -160,13 +174,29 @@ function fitTopbar() {
   const name = bar.querySelector('.brand h1');
   if (name) bar.querySelector('.brand').title = name.textContent;
   const tight = () => nav.scrollWidth > nav.clientWidth + 1;
-  bar.classList.remove('stacked', 'logo-only');
-  if (!tight()) return;
-  bar.classList.add('logo-only'); // first, show only the logo instead of the academy name
-  if (!tight()) return;
-  bar.classList.remove('logo-only'); // still too narrow: buttons go on their own row, name comes back
-  bar.classList.add('stacked');
+  const set = (step) => {
+    bar.classList.remove('compact', 'logo-only', 'stacked');
+    if (step) bar.classList.add(...step.split(' '));
+  };
+  for (const step of TOPBAR_STEPS) {
+    set(step);
+    if (!tight()) return;
+  }
 }
+
+// Draw the header straight away on page load (name and buttons from last time), so it does not jump
+// once the page has loaded its data.
+(function earlyTopbar() {
+  const nav = document.getElementById('sections');
+  if (!nav || !nav.closest('.topbar')) return;
+  const active = { '/': 'books', '/videos': 'videos', '/audio': 'audio', '/resources': 'teacher' }[location.pathname];
+  if (!active) return;
+  let name = null, role = null;
+  try { name = localStorage.getItem('site-name'); role = localStorage.getItem('nav-role'); } catch (e) { /* private mode */ }
+  const el = document.getElementById('site');
+  if (el && name) el.textContent = name;
+  sectionNav(active, role);
+})();
 
 // The usual Menu: book tools for teachers, the class tools, and Log out.
 function pageMenu(data) {
@@ -238,4 +268,56 @@ function setupUploadToggle(label) {
     card.classList.toggle('hidden');
     btn.classList.toggle('open', !card.classList.contains('hidden'));
   });
+}
+
+// ---------------------------------------------------------------- Fold-away sections (Videos, Audio, Resources)
+// Tap a heading to close or open the list under it. Which ones are closed is remembered on this device.
+function readFolds(page) {
+  try { return JSON.parse(localStorage.getItem('folds:' + page) || '{}'); } catch (e) { return {}; }
+}
+function makeFold(head, body, { page, key, open = true, count = null, remember = true }) {
+  const saved = readFolds(page);
+  const startOpen = remember && key in saved ? saved[key] : open;
+  head.classList.add('fold-head');
+  head.setAttribute('role', 'button');
+  head.tabIndex = 0;
+  head.insertAdjacentHTML('afterbegin', `<span class="fold-arrow">${icon('next')}</span>`);
+  if (count !== null) {
+    const title = head.querySelector('.fold-title');
+    (title || head).insertAdjacentHTML(title ? 'afterend' : 'beforeend', `<span class="fold-count">${count}</span>`);
+  }
+  const set = (on, save) => {
+    head.classList.toggle('closed', !on);
+    head.setAttribute('aria-expanded', String(on));
+    body.hidden = !on;
+    if (save && remember) {
+      const all = readFolds(page);
+      all[key] = on;
+      try { localStorage.setItem('folds:' + page, JSON.stringify(all)); } catch (e) { /* private mode */ }
+    }
+  };
+  set(startOpen, false);
+  head.addEventListener('click', (e) => { if (!e.target.closest('a, button')) set(body.hidden, true); });
+  head.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); set(body.hidden, true); }
+  });
+  head.fold = set;
+}
+
+// "Open all" and "Close all" buttons, placed just above a list of fold-away sections.
+function foldBar(list, which = '.fold-head') {
+  let bar = list.previousElementSibling;
+  if (!bar || !bar.classList.contains('fold-bar')) {
+    bar = document.createElement('div');
+    bar.className = 'fold-bar';
+    bar.innerHTML = '<button class="chip" data-fold="open">Open all</button><button class="chip" data-fold="close">Close all</button>';
+    list.before(bar);
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-fold]');
+      if (!b) return;
+      list.querySelectorAll(bar.dataset.which).forEach((h) => h.fold && h.fold(b.dataset.fold === 'open', true));
+    });
+  }
+  bar.dataset.which = which;
+  bar.hidden = list.querySelectorAll(which).length < 2;
 }

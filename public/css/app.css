@@ -436,6 +436,11 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
   .topbar.stacked .search { justify-self: end; }
   .topbar.stacked .section-tabs { justify-content: flex-start; }
 }
+.topbar.compact { gap: 12px; }
+.topbar.compact .brand h1 { white-space: normal; font-size: 16px; line-height: 1.15; max-width: 170px; }
+.topbar.compact .search { width: clamp(160px, 15vw, 240px); }
+.topbar.compact .section-tabs { gap: 2px; }
+.topbar.compact .section-tabs a { padding-left: 12px; padding-right: 12px; }
 .topbar.logo-only .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 640px) {
   .topbar { grid-template-columns: 1fr auto; grid-template-areas: "brand menu" "search search" "tabs tabs"; padding: 10px 12px; }
@@ -522,3 +527,17 @@ body.has-player { padding-bottom: 150px; }
 .video-play svg.icon { width: 52px; height: 52px; padding: 13px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
 /* Very narrow phones: the section buttons keep their icon and a short label */
 @media (max-width: 420px) { .section-tabs .tab-more { display: none; } .section-tabs a { flex-direction: column; gap: 2px; font-size: 12px; padding: 6px 4px; } .section-tabs a span { max-width: 80px; overflow: hidden; text-overflow: ellipsis; } }
+
+/* Fold-away sections on the Videos, Audio and Resources pages */
+.fold-head { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; -webkit-user-select: none; border-radius: 12px; padding: 6px 8px; min-height: 48px; }
+.fold-head:hover { background: rgba(29,42,68,.06); }
+.fold-head:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.fold-arrow { display: grid; place-items: center; width: 30px; height: 30px; flex: none; transition: transform .15s; transform: rotate(90deg); }
+.fold-arrow svg.icon { width: 22px; height: 22px; }
+.fold-head.closed .fold-arrow { transform: rotate(0deg); }
+.fold-count { font-size: 14px; font-weight: 700; color: var(--muted); background: #efe9dc; border-radius: 99px; padding: 2px 10px; }
+.fold-head .group-link { margin-left: auto; }
+.track-unit.fold-head { margin: 10px 0 6px; }
+.track-book h2.fold-head { margin: 18px 0 6px; }
+.fold-bar { display: flex; gap: 10px; justify-content: flex-end; margin: 6px 0 0; }
+[hidden] { display: none !important; }
