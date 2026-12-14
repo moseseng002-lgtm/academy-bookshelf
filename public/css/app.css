@@ -367,3 +367,5 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .note.small textarea, .note.small .note-head .grow ~ * { display: none; }
 .reader.drawing .note { pointer-events: none; }
 .ct-board-bar .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ct-timer { width: 400px; }
+.ct-score { max-width: 520px; }

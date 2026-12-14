@@ -23,7 +23,7 @@
     document.body.appendChild(el);
     // Each new window opens next to the others instead of on top of them.
     const n = Object.keys(open).length;
-    const left = 30 + n * 440;
+    const left = 30 + n * 450;
     el.style.left = Math.max(10, left + el.offsetWidth > window.innerWidth ? window.innerWidth - el.offsetWidth - 20 - (n % 2) * 40 : left) + 'px';
     el.style.top = Math.max(10, 90 + (left + el.offsetWidth > window.innerWidth ? 60 : 0)) + 'px';
     const head = el.querySelector('.ct-head');
