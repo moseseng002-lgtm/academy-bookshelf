@@ -108,3 +108,125 @@ test('teachers can save buttons and upload files; students cannot', async () => 
     process.env.LIBRARY_DIR = old;
   }
 });
+
+// A tiny zip maker for the tests (files are stored, not compressed).
+function makeZip(files) {
+  const zlib = require('zlib');
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.from(content);
+    const nameBuf = Buffer.from(name);
+    const crc = zlib.crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBuf, data);
+    centrals.push(central, nameBuf);
+    offset += 30 + nameBuf.length + data.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+
+test('teachers can add, change and remove books, and add books from a zip', async () => {
+  const fs = require('fs');
+  const lib = path.join(__dirname, '..', 'sample-library');
+  const made = [];
+  const { cookie } = await login('teach');
+  const json = { cookie, 'Content-Type': 'application/json' };
+  try {
+    // A new book: folder, then its PDF and a sound file in a sub-folder.
+    const res = await fetch(base + '/api/books', { method: 'POST', headers: json, body: JSON.stringify({ title: 'Zz Test: Book?', shelf: 'Tests' }) });
+    assert.strictEqual(res.status, 201);
+    const { id } = await res.json();
+    made.push(id);
+    assert.strictEqual(id, 'Zz Test Book'); // characters Windows does not allow are removed
+    const pdf = fs.readFileSync(path.join(lib, 'sample-book', 'book.pdf'));
+    const up = await fetch(`${base}/api/books/${encodeURIComponent(id)}/upload?name=My%20Book.pdf`, { method: 'PUT', headers: { cookie }, body: pdf });
+    assert.strictEqual((await up.json()).type, 'pdf');
+    const snd = await fetch(`${base}/api/books/${encodeURIComponent(id)}/upload?name=a.mp3&path=Unit_1%2Fa.mp3`, { method: 'PUT', headers: { cookie }, body: 'abc' });
+    assert.strictEqual((await snd.json()).file, 'audio/Unit_1/a.mp3');
+    const evil = await fetch(`${base}/api/books/${encodeURIComponent(id)}/upload?name=a.mp3&path=..%2F..%2Fa.mp3`, { method: 'PUT', headers: { cookie }, body: 'abc' });
+    assert.strictEqual(evil.status, 400);
+    const exe = await fetch(`${base}/api/books/${encodeURIComponent(id)}/upload?name=run.exe`, { method: 'PUT', headers: { cookie }, body: 'abc' });
+    assert.strictEqual(exe.status, 400);
+    let manage = await (await fetch(base + '/api/manage', { headers: { cookie } })).json();
+    const mine = manage.books.find((b) => b.id === id);
+    assert.ok(mine.hasPdf && mine.audio === 1 && mine.shelf === 'Tests');
+
+    // Change the details; other settings stay.
+    await fetch(`${base}/api/books/${encodeURIComponent(id)}`, { method: 'PATCH', headers: json, body: JSON.stringify({ level: 'Level 9' }) });
+    const saved = JSON.parse(fs.readFileSync(path.join(lib, id, 'book.json'), 'utf8'));
+    assert.strictEqual(saved.level, 'Level 9');
+    assert.strictEqual(saved.pdf, 'My Book.pdf');
+    assert.strictEqual(saved.title, 'Zz Test: Book?');
+
+    // Students cannot change anything.
+    const student = await login('learn');
+    const denied = await fetch(base + '/api/books', { method: 'POST', headers: { cookie: student.cookie, 'Content-Type': 'application/json' }, body: '{"title":"x"}' });
+    assert.strictEqual(denied.status, 403);
+
+    // A zip with two books inside an outer folder, plus junk that must be skipped.
+    const zip = makeZip({
+      'Library/Zz Zip One/one.pdf': pdf,
+      'Library/Zz Zip One/book.json': JSON.stringify({ title: 'Zip One', units: [{ title: 'Unit 1', page: 1 }] }),
+      'Library/Zz Zip One/audio/Unit_1/t.mp3': 'abc',
+      'Library/Zz Zip One/run.exe': 'nope',
+      'Library/Zz Zip Two/two.pdf': pdf,
+      '__MACOSX/Library/._junk': 'x',
+      'Library/Zz No Pdf/audio/x.mp3': 'abc',
+    });
+    const imp = await fetch(base + '/api/library/import?name=books.zip', { method: 'PUT', headers: { cookie }, body: zip });
+    assert.strictEqual(imp.status, 200);
+    const report = (await imp.json()).books;
+    made.push('Zz Zip One', 'Zz Zip Two');
+    assert.deepStrictEqual(report.map((b) => b.id).sort(), ['Zz No Pdf', 'Zz Zip One', 'Zz Zip Two']);
+    assert.ok(report.find((b) => b.id === 'Zz No Pdf').skipped);
+    assert.strictEqual(report.find((b) => b.id === 'Zz Zip One').files, 3);
+    assert.ok(fs.existsSync(path.join(lib, 'Zz Zip One', 'audio', 'Unit_1', 't.mp3')));
+    assert.ok(!fs.existsSync(path.join(lib, 'Zz Zip One', 'run.exe')));
+    const one = await (await fetch(base + '/api/books/' + encodeURIComponent('Zz Zip One'), { headers: { cookie } })).json();
+    assert.strictEqual(one.book.units[0].title, 'Unit 1');
+    const bad = await fetch(base + '/api/library/import?name=x.zip', { method: 'PUT', headers: { cookie }, body: 'not a zip' });
+    assert.strictEqual(bad.status, 400);
+
+    // Delete moves the book into the hidden #deleted folder.
+    const del = await fetch(`${base}/api/books/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { cookie } });
+    assert.strictEqual(del.status, 200);
+    assert.ok(!fs.existsSync(path.join(lib, id)));
+    manage = await (await fetch(base + '/api/manage', { headers: { cookie } })).json();
+    assert.ok(!manage.books.some((b) => b.id === id));
+  } finally {
+    for (const d of made) fs.rmSync(path.join(lib, d), { recursive: true, force: true });
+    for (const d of ['#deleted', '#uploads']) fs.rmSync(path.join(lib, d), { recursive: true, force: true });
+  }
+});
+
+test('a Student Book finds its Workbook', async () => {
+  const fs = require('fs');
+  const lib = path.join(__dirname, '..', 'sample-library');
+  const pdf = fs.readFileSync(path.join(lib, 'sample-book', 'book.pdf'));
+  const books = { 'zz-sb': 'Course 1 Student Book', 'zz-wb': 'Course 1 Workbook' };
+  try {
+    for (const [dir, title] of Object.entries(books)) {
+      fs.mkdirSync(path.join(lib, dir));
+      fs.writeFileSync(path.join(lib, dir, 'b.pdf'), pdf);
+      fs.writeFileSync(path.join(lib, dir, 'book.json'), JSON.stringify({ title, units: [{ title: 'Unit 1', page: 2 }] }));
+    }
+    const { cookie } = await login('learn');
+    const sb = await (await fetch(base + '/api/books/zz-sb', { headers: { cookie } })).json();
+    assert.strictEqual(sb.book.companion.id, 'zz-wb');
+    assert.strictEqual(sb.book.companion.units[0].page, 2);
+  } finally {
+    for (const dir of Object.keys(books)) fs.rmSync(path.join(lib, dir), { recursive: true, force: true });
+  }
+});
