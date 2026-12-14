@@ -198,6 +198,8 @@
     renderTracks();
   }
 
+  // Show the section buttons straight away, so they are there even if loading fails.
+  sectionNav('audio');
   load().then(() => {
     $('site').textContent = data.siteName;
     document.title = `Audio - ${data.siteName}`;

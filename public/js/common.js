@@ -140,10 +140,32 @@ function sectionNav(active, role) {
     ['books', '/', 'book', 'Books'],
     ['videos', '/videos', 'video', 'Videos'],
     ['audio', '/audio', 'audio', 'Audio'],
-    role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher resources'] : null,
+    role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher<span class="tab-more"> resources</span>'] : null,
   ].filter(Boolean);
   nav.innerHTML = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}"${id === active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
+  fitTopbar();
+  if (!sectionNav.watching) {
+    sectionNav.watching = true;
+    window.addEventListener('resize', fitTopbar);
+  }
   return nav;
+}
+
+// When the section buttons do not fit, first shrink the academy name to just the logo,
+// then (if that is not enough) put the buttons on their own row instead of cutting them off. Checked again whenever the window changes size.
+function fitTopbar() {
+  const nav = document.getElementById('sections');
+  const bar = nav && nav.closest('.topbar');
+  if (!bar) return;
+  const name = bar.querySelector('.brand h1');
+  if (name) bar.querySelector('.brand').title = name.textContent;
+  const tight = () => nav.scrollWidth > nav.clientWidth + 1;
+  bar.classList.remove('stacked', 'logo-only');
+  if (!tight()) return;
+  bar.classList.add('logo-only'); // first, show only the logo instead of the academy name
+  if (!tight()) return;
+  bar.classList.remove('logo-only'); // still too narrow: buttons go on their own row, name comes back
+  bar.classList.add('stacked');
 }
 
 // The usual Menu: book tools for teachers, the class tools, and Log out.
