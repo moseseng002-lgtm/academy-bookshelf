@@ -678,32 +678,47 @@ function toolButton(id, iconName, label, title) {
   return `<button class="tool" data-tool="${id}" title="${escapeHtml(title || label)}">${icon(iconName)}<span>${escapeHtml(label)}</span></button>`;
 }
 
+// Tools that live in the "Show" and "More" pop-up groups, so the bar stays short.
+const TOOL_GROUPS = {
+  show: [
+    ['spot', 'spot', 'Spotlight', 'Shine a light on one part of the page'],
+    ['cover', 'cover', 'Cover', 'Hide part of the page and reveal it slowly'],
+    ['focus', 'focus', 'Focus', 'Drag a box around an activity to show it big'],
+    ['magnify', 'magnify', 'Magnifier', 'A magnifying lens you can move around'],
+  ],
+  more: [
+    ['side', 'side', 'Move toolbar', 'Put the toolbar at the bottom, left or right'],
+    ['edit', 'pin', 'Edit buttons', 'Add, move or change the play buttons on the pages', 'teacher'],
+  ],
+};
+
+function groupButton(id, iconName, label, title) {
+  return `<button class="tool tool-group" data-group="${id}" title="${escapeHtml(title)}" aria-haspopup="true">${icon(iconName)}<span>${escapeHtml(label)} &#9662;</span></button>`;
+}
+
 function buildToolbar() {
   const teacher = state.role === 'teacher';
   const hasAnswers = state.book.answers.length > 0 || state.book.hotspots.some((h) => h.fields && h.fields.length);
   $('toolbar').innerHTML = [
+    '<div class="tool-row" data-label="Draw">',
     toolButton('hand', 'hand', 'Move', 'Move and turn pages'),
     toolButton('pen', 'pen', 'Pen'),
     toolButton('marker', 'marker', 'Highlight'),
     toolButton('eraser', 'eraser', 'Eraser', 'Eraser: touch a line to remove it'),
-    '<div class="swatches" id="swatches"></div>',
     toolButton('undo', 'undo', 'Undo'),
     toolButton('clear', 'trash', 'Clear', 'Clear the drawings on this page'),
-    '<div class="tool-sep"></div>',
-    toolButton('spot', 'spot', 'Spotlight'),
-    toolButton('cover', 'cover', 'Cover', 'Screen cover: hide part of the page'),
-    toolButton('focus', 'focus', 'Focus', 'Drag a box around an activity to show it big'),
-    toolButton('magnify', 'magnify', 'Magnifier'),
+    '<div class="swatches" id="swatches"></div>',
+    '</div><div class="tool-sep"></div><div class="tool-row" data-label="Teach">',
+    groupButton('show', 'eye', 'Show', 'Spotlight, cover, focus and magnifier'),
     teacher && hasAnswers ? toolButton('answers', 'answers', 'Answers', 'Show or hide the answers') : '',
-    '<div class="tool-sep"></div>',
+    '</div><div class="tool-sep"></div><div class="tool-row" data-label="View">',
     toolButton('zoomOut', 'zoomOut', 'Smaller'),
     toolButton('fit', 'fit', 'Fit', 'Fit the page to the screen'),
     toolButton('zoomIn', 'zoomIn', 'Bigger'),
-    '<div class="tool-sep"></div>',
     toolButton('spread', 'spread', 'Pages', 'One page or two pages'),
     toolButton('full', 'full', 'Full', 'Full screen'),
-    toolButton('side', 'side', 'Toolbar', 'Move the toolbar (bottom, left, right)'),
-    teacher ? toolButton('edit', 'pin', 'Buttons', 'Add, move or change the play buttons on the pages') : '',
+    groupButton('more', 'dots', 'More', 'Toolbar position and more'),
+    '</div>',
   ].join('');
 
   $('toolbar').addEventListener('click', (e) => {
@@ -711,27 +726,87 @@ function buildToolbar() {
     if (sw) { state.color[state.tool] = sw.dataset.color; renderSwatches(); return; }
     const sz = e.target.closest('.size-btn');
     if (sz) { state.size[state.tool] = Number(sz.dataset.size); renderSwatches(); return; }
+    const g = e.target.closest('.tool-group');
+    if (g) { toggleToolPop(g); return; }
     const b = e.target.closest('.tool');
-    if (!b) return;
-    const t = b.dataset.tool;
-    switch (t) {
-      case 'hand': case 'pen': case 'marker': case 'eraser': case 'edit': case 'focus':
-        setTool(state.tool === t && (t === 'edit' || t === 'focus') ? 'hand' : t); break;
-      case 'magnify': toggleMagnifier(); break;
-      case 'undo': undo(); break;
-      case 'clear': clearPages(); break;
-      case 'spot': spot.classList.contains('hidden') ? openSpotlight() : closeOverlays(); break;
-      case 'cover': shade.classList.contains('hidden') ? openShade() : closeOverlays(); break;
-      case 'answers': setAnswers(!state.showAnswers); break;
-      case 'zoomIn': setZoom(state.zoom * 1.25); break;
-      case 'zoomOut': setZoom(state.zoom / 1.25); break;
-      case 'fit': setZoom(1); break;
-      case 'spread': toggleSpread(); break;
-      case 'full': toggleFullscreen(); break;
-      case 'side': setBarSide({ bottom: 'left', left: 'right', right: 'bottom' }[state.bar]); break;
-    }
+    if (b) { closeToolPop(); runTool(b.dataset.tool); }
   });
   setTool('hand');
+}
+
+function runTool(t) {
+  switch (t) {
+    case 'hand': case 'pen': case 'marker': case 'eraser': case 'edit': case 'focus':
+      setTool(state.tool === t && (t === 'edit' || t === 'focus') ? 'hand' : t); break;
+    case 'magnify': toggleMagnifier(); break;
+    case 'undo': undo(); break;
+    case 'clear': clearPages(); break;
+    case 'spot': spot.classList.contains('hidden') ? openSpotlight() : closeOverlays(); break;
+    case 'cover': shade.classList.contains('hidden') ? openShade() : closeOverlays(); break;
+    case 'answers': setAnswers(!state.showAnswers); break;
+    case 'zoomIn': setZoom(state.zoom * 1.25); break;
+    case 'zoomOut': setZoom(state.zoom / 1.25); break;
+    case 'fit': setZoom(1); break;
+    case 'spread': toggleSpread(); break;
+    case 'full': toggleFullscreen(); break;
+    case 'side': setBarSide({ bottom: 'left', left: 'right', right: 'bottom' }[state.bar]); break;
+  }
+  setToolActive();
+}
+
+// A small pop-up panel of big buttons, next to the group button that opened it.
+function toggleToolPop(btn) {
+  const open = $('toolPop');
+  const same = open && open.dataset.group === btn.dataset.group;
+  closeToolPop();
+  if (same) return;
+  const teacher = state.role === 'teacher';
+  const items = TOOL_GROUPS[btn.dataset.group].filter((i) => i[4] !== 'teacher' || teacher);
+  const pop = document.createElement('div');
+  pop.id = 'toolPop';
+  pop.className = 'tool-pop';
+  pop.dataset.group = btn.dataset.group;
+  pop.setAttribute('role', 'menu');
+  pop.innerHTML = items.map(([id, ic, label, title]) =>
+    `<button class="pop-item" role="menuitem" data-tool="${id}">${icon(ic)}<span><b>${escapeHtml(label)}</b><small>${escapeHtml(title)}</small></span></button>`).join('');
+  reader.appendChild(pop);
+  btn.classList.add('open');
+  const r = btn.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const clamp = (v, max) => Math.max(8, Math.min(v, max - 8));
+  if (state.bar === 'left') { pop.style.left = (r.right + 10) + 'px'; pop.style.top = clamp(r.top, innerHeight - h) + 'px'; }
+  else if (state.bar === 'right') { pop.style.left = (r.left - w - 10) + 'px'; pop.style.top = clamp(r.top, innerHeight - h) + 'px'; }
+  else { pop.style.left = clamp(r.left + r.width / 2 - w / 2, innerWidth - w) + 'px'; pop.style.top = (r.top - h - 10) + 'px'; }
+  markPopItems();
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('.pop-item');
+    if (!b) return;
+    closeToolPop();
+    runTool(b.dataset.tool);
+  });
+}
+
+function closeToolPop() {
+  const pop = $('toolPop');
+  if (pop) pop.remove();
+  document.querySelectorAll('#toolbar .tool-group.open').forEach((b) => b.classList.remove('open'));
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if ($('toolPop') && !e.target.closest('#toolPop, .tool-group')) closeToolPop();
+});
+
+function toolIsOn(t) {
+  return t === state.tool
+    || (t === 'spot' && !spot.classList.contains('hidden'))
+    || (t === 'cover' && !shade.classList.contains('hidden'))
+    || (t === 'answers' && state.showAnswers)
+    || (t === 'spread' && state.spread)
+    || (t === 'magnify' && !$('magnifier').classList.contains('hidden'));
+}
+
+function markPopItems() {
+  document.querySelectorAll('#toolPop .pop-item').forEach((b) => b.classList.toggle('active', toolIsOn(b.dataset.tool)));
 }
 
 function setTool(t) {
@@ -750,15 +825,11 @@ function setTool(t) {
 
 function setToolActive() {
   document.querySelectorAll('#toolbar .tool').forEach((b) => {
-    const t = b.dataset.tool;
-    const on = t === state.tool
-      || (t === 'spot' && !spot.classList.contains('hidden'))
-      || (t === 'cover' && !shade.classList.contains('hidden'))
-      || (t === 'answers' && state.showAnswers)
-      || (t === 'spread' && state.spread)
-      || (t === 'magnify' && !$('magnifier').classList.contains('hidden'));
+    const g = b.dataset.group;
+    const on = g ? TOOL_GROUPS[g].some((i) => toolIsOn(i[0])) : toolIsOn(b.dataset.tool);
     b.classList.toggle('active', on);
   });
+  markPopItems();
 }
 
 function renderSwatches() {
@@ -1249,7 +1320,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '0') setZoom(1);
   else if (e.key === 'f') toggleFullscreen();
   else if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
-  else if (e.key === 'Escape') { if (state.tool === 'focus' || state.tool === 'note') setTool('hand'); $('drawer').classList.add('hidden'); toggleMagnifier(false); finishFieldEditing(); closeOverlays(); closeVideo(); closeEditor(); $('answerBox').classList.add('hidden'); }
+  else if (e.key === 'Escape') { if (state.tool === 'focus' || state.tool === 'note') setTool('hand'); $('drawer').classList.add('hidden'); toggleMagnifier(false); finishFieldEditing(); closeOverlays(); closeVideo(); closeEditor(); closeToolPop(); $('answerBox').classList.add('hidden'); }
 });
 
 let resizeTimer = null;

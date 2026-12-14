@@ -178,22 +178,24 @@ Ask whoever looks after the network to give this PC a **fixed IP address**, so t
 
 **The toolbar**
 
+The toolbar has three groups: drawing tools, teaching tools and view tools. The pen colours and line sizes only appear while Pen or Highlight is picked. **Show ▾** opens Spotlight, Cover, Focus and Magnifier. **More ▾** opens Move toolbar and Edit buttons.
+
 | Button | What it does |
 | --- | --- |
 | Move | Normal mode. Tap play buttons, swipe to turn pages, drag a zoomed page around. |
 | Pen / Highlight | Write or highlight. Pick a colour and a line size next to it. |
 | Eraser | Touch a line to remove it. |
 | Undo / Clear | Take back the last change, or clear all drawings on the pages you see. |
-| Spotlight | Darken everything except a circle. Drag the circle. Use Smaller and Bigger to change its size. |
-| Cover | Pull the orange handle down or up to hide or show part of the page. |
-| Focus | Drag a box around an activity and it fills the screen. Buttons, answer boxes and pens still work. **Fit** goes back. |
-| Magnifier | A round lens that shows the page bigger. Drag it over the part you want. |
+| Show ▾ → Spotlight | Darken everything except a circle. Drag the circle. Use Smaller and Bigger to change its size. |
+| Show ▾ → Cover | Pull the orange handle down or up to hide or show part of the page. |
+| Show ▾ → Focus | Drag a box around an activity and it fills the screen. Buttons, answer boxes and pens still work. **Fit** goes back. |
+| Show ▾ → Magnifier | A round lens that shows the page bigger. Drag it over the part you want. |
 | Answers | Show or hide the answers on this book (teachers only, and only if the book has answers). |
 | Smaller / Fit / Bigger | Zoom. Fit goes back to the whole page. |
 | Pages | Switch between one page and two pages. |
 | Full | Full screen on and off. |
-| Toolbar | Move the toolbar to the bottom, left or right. |
-| Buttons | Add, move, change or delete sound, video and answer buttons (teachers only). See [section 4](#4-add-play-buttons-and-answers). |
+| More ▾ → Move toolbar | Move the toolbar to the bottom, left or right. |
+| More ▾ → Edit buttons | Add, move, change or delete sound, video and answer buttons (teachers only). See [section 4](#4-add-play-buttons-and-answers). |
 
 **The top bar of a book**
 
@@ -333,7 +335,7 @@ There are four kinds of button:
 ### Add a button
 
 1. Open the book and go to the page.
-2. Tap **Buttons** in the toolbar. The buttons on the page get a yellow dotted outline.
+2. Tap **More ▾** in the toolbar, then **Edit buttons**. The buttons on the page get a yellow dotted outline.
 3. Tap the page where the new button should go. A box opens.
 4. Choose **Sound**, **Video**, **Answers** or **Web link**.
    - **Sound or Video:** choose the file from the list. If it isn't there yet, tap **Upload a sound file from this computer**
