@@ -5,21 +5,12 @@
   const $ = (id) => document.getElementById(id);
   const area = document.body.dataset.area; // 'videos' or 'teacher'
   const isVideos = area === 'videos';
-  $('logo').innerHTML = icon(isVideos ? 'video' : 'folder');
+  $('logo').innerHTML = icon('book');
   $('menuBtn').innerHTML = icon('menu') + '<span>Menu</span>';
   $('videoClose').innerHTML = icon('close');
   let data = null;
 
-  function buildMenu() {
-    makeMenu($('menuBtn'), [
-      data && data.canManage && { label: 'Add a book', icon: 'plus', href: '/manage#add' },
-      data && data.canManage && { label: 'Manage books', icon: 'gear', href: '/manage' },
-      data && data.canManage && 'sep',
-      ...classToolItems(),
-      'sep',
-      { label: 'Log out', icon: 'logout', onClick: logout },
-    ]);
-  }
+  const buildMenu = () => pageMenu(data);
 
   // ---------------------------------------------------------------- Showing the files
   const EXT_LABEL = { pdf: 'PDF', doc: 'Word', docx: 'Word', ppt: 'PowerPoint', pptx: 'PowerPoint', xls: 'Excel', xlsx: 'Excel', hwp: 'Hangul', hwpx: 'Hangul', mp3: 'Sound', m4a: 'Sound', wav: 'Sound', mp4: 'Video', zip: 'Zip', txt: 'Text', jpg: 'Picture', jpeg: 'Picture', png: 'Picture', webp: 'Picture' };
@@ -118,57 +109,24 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeVideo(); });
 
   // ---------------------------------------------------------------- Adding files (teachers)
+  function setupToggle(label) {
+    if (data.canManage) setupUploadToggle(label);
+  }
+
   function setupUpload() {
-    $('uploadCard').classList.toggle('hidden', !data.canManage);
+    setupToggle(isVideos ? 'Add videos' : 'Add teacher resources');
     $('uploadTitle').textContent = isVideos ? 'Add videos' : 'Add teacher resources';
     $('files').accept = isVideos ? '.mp4,.m4v,.webm,.mov,video/*' : '';
     const groups = (isVideos ? data.videos.filter((g) => !g.book) : data.teacher).map((g) => g.group);
     $('groupList').innerHTML = groups.map((n) => `<option value="${escapeHtml(n)}">`).join('');
   }
 
-  function sendFile(url, file, onProgress) {
-    return new Promise((resolve, reject) => {
-      const x = new XMLHttpRequest();
-      x.open('PUT', url);
-      x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
-      x.onload = () => {
-        let d = {};
-        try { d = JSON.parse(x.responseText); } catch {}
-        if (x.status >= 200 && x.status < 300) resolve(d);
-        else reject(new Error(d.error || `Upload failed (${x.status})`));
-      };
-      x.onerror = () => reject(new Error('The connection was lost during the upload.'));
-      x.send(file);
-    });
-  }
-
   $('uploadBtn').addEventListener('click', async () => {
     const files = [...$('files').files];
     if (!files.length) { $('files').click(); return; }
     const group = $('group').value.trim() || 'Other';
-    const list = $('progress');
-    list.innerHTML = '';
     $('uploadBtn').disabled = true;
-    for (const file of files) {
-      const row = document.createElement('div');
-      row.className = 'prog';
-      row.innerHTML = `<span class="prog-name">${escapeHtml(file.name)}</span><span class="prog-bar"><i></i></span><span class="prog-state">Waiting</span>`;
-      list.appendChild(row);
-      const bar = row.querySelector('i');
-      const state = row.querySelector('.prog-state');
-      try {
-        await sendFile(`/api/resources/upload?area=${area}&group=${encodeURIComponent(group)}&name=${encodeURIComponent(file.name)}`, file, (f) => {
-          bar.style.width = Math.round(f * 100) + '%';
-          state.textContent = Math.round(f * 100) + '%';
-        });
-        bar.style.width = '100%';
-        row.classList.add('ok');
-        state.textContent = 'Added';
-      } catch (err) {
-        row.classList.add('bad');
-        state.textContent = err.message;
-      }
-    }
+    await uploadAll(files, $('progress'), (file) => `/api/resources/upload?area=${area}&group=${encodeURIComponent(group)}&name=${encodeURIComponent(file.name)}`);
     $('uploadBtn').disabled = false;
     $('files').value = '';
     await load();

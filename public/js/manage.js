@@ -3,7 +3,8 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  $('home').innerHTML = icon('back') + '<span>Bookshelf</span>';
+  $('logo').innerHTML = icon('book');
+  sectionNav('', 'teacher');
   $('menuBtn').innerHTML = icon('menu') + '<span>Menu</span>';
   makeMenu($('menuBtn'), [
     { label: 'Bookshelf', icon: 'book', href: '/' },

@@ -8,21 +8,15 @@ const searchEl = document.getElementById('search');
 document.getElementById('logo').innerHTML = icon('book');
 const menuBtn = document.getElementById('menuBtn');
 menuBtn.innerHTML = icon('menu') + '<span>Menu</span>';
-function buildShelfMenu(canManage) {
-  makeMenu(menuBtn, [
-    canManage && { label: 'Add a book', icon: 'plus', href: '/manage#add' },
-    canManage && { label: 'Manage books', icon: 'gear', href: '/manage' },
-    canManage && 'sep',
-    ...classToolItems(),
-    'sep',
-    { label: 'Log out', icon: 'logout', onClick: logout },
-  ]);
-}
+const buildShelfMenu = (manage) => pageMenu({ canManage: manage });
 let canManage = false;
 let shelfTab = localStorage.getItem('shelf-tab') || 'All';
 const tabsEl = document.createElement('div');
 tabsEl.className = 'shelf-tabs';
 shelvesEl.parentNode.insertBefore(tabsEl, shelvesEl);
+const recentEl = document.createElement('div');
+recentEl.className = 'recent-wrap';
+shelvesEl.parentNode.insertBefore(recentEl, tabsEl);
 
 // One tab for each shelf, plus "All books". With only one shelf, the tabs are the levels instead.
 const tabKey = (b) => (new Set(books.map((x) => x.shelf)).size > 1 ? b.shelf : b.level || 'Other');
@@ -30,7 +24,8 @@ function renderTabs() {
   const names = [...new Set(books.map(tabKey))];
   if (!names.includes(shelfTab)) shelfTab = 'All';
   tabsEl.classList.toggle('hidden', names.length < 2);
-  tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}">${n === 'All' ? 'All books' : escapeHtml(n)}</button>`).join('');
+  const count = (n) => (n === 'All' ? books.length : books.filter((b) => tabKey(b) === n).length);
+  tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}">${n === 'All' ? 'All books' : escapeHtml(n)} <small>${count(n)}</small></button>`).join('');
 }
 tabsEl.addEventListener('click', (e) => {
   const b = e.target.closest('.shelf-tab');
@@ -63,6 +58,7 @@ function render(filter) {
     groups.get(b.shelf).push(b);
   }
   shelvesEl.innerHTML = '';
+  recentEl.classList.toggle('hidden', Boolean(q));
   for (const [name, list] of groups) {
     const section = document.createElement('section');
     section.className = 'shelf';
@@ -74,6 +70,48 @@ function render(filter) {
   if (canManage && !q) shelvesEl.appendChild(addCard());
 }
 
+// "Continue where you left off": the books opened last on this smartboard.
+function recentBooks() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem('recent-books')) || []; } catch {}
+  return list.map((r) => ({ ...r, book: books.find((b) => b.id === r.id) })).filter((r) => r.book).slice(0, 4);
+}
+function renderRecent() {
+  recentEl.innerHTML = '';
+  const recent = recentBooks();
+  if (!recent.length) return;
+  const section = document.createElement('section');
+  section.className = 'recent';
+  section.innerHTML = '<h2>Continue where you left off</h2><div class="recent-row"></div>';
+  const row = section.querySelector('.recent-row');
+  for (const r of recent) {
+    const a = document.createElement('a');
+    a.className = 'recent-card';
+    a.href = '/reader?book=' + encodeURIComponent(r.id);
+    a.innerHTML = `
+      <div class="recent-cover book-cover" style="${r.book.color ? `--c:${escapeHtml(r.book.color)}` : ''}">
+        ${r.book.coverUrl ? `<img src="${escapeHtml(r.book.coverUrl)}" alt="">` : ''}
+      </div>
+      <div class="recent-meta">
+        <b>${escapeHtml(r.book.title)}</b>
+        <small>Page ${escapeHtml(r.page)} · ${escapeHtml(timeAgo(r.t))}</small>
+        <span class="btn small">${icon('play')}<span>Continue</span></span>
+      </div>`;
+    if (!r.book.coverUrl) watchForCover(a.querySelector('.recent-cover'), r.book);
+    row.appendChild(a);
+  }
+  recentEl.appendChild(section);
+}
+function timeAgo(t) {
+  const min = Math.round((Date.now() - t) / 60000);
+  if (min < 2) return 'just now';
+  if (min < 60) return `${min} minutes ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return h === 1 ? '1 hour ago' : `${h} hours ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
 // Teachers see an "Add a book" card at the end of the shelves.
 function addCard() {
   const a = document.createElement('a');
@@ -81,6 +119,10 @@ function addCard() {
   a.href = '/manage#add';
   a.innerHTML = `${icon('plus')}<span>Add a book</span>`;
   return a;
+}
+
+function lastPage(id) {
+  try { const r = (JSON.parse(localStorage.getItem('recent-books')) || []).find((x) => x.id === id); return r ? r.page : ''; } catch { return ''; }
 }
 
 function bookCard(b) {
@@ -95,6 +137,7 @@ function bookCard(b) {
       <div class="book-title">${escapeHtml(b.title)}</div>
       ${b.subtitle ? `<div class="book-sub">${escapeHtml(b.subtitle)}</div>` : ''}
       ${b.level ? `<span class="badge">${escapeHtml(b.level)}</span>` : ''}
+      ${lastPage(b.id) ? `<span class="badge plain">p. ${escapeHtml(lastPage(b.id))}</span>` : ''}
       ${b.problem ? `<span class="badge warn" title="${escapeHtml(b.problem)}">Check book.json</span>` : ''}
     </div>`;
   if (!b.coverUrl) watchForCover(a.querySelector('.book-cover'), b);
@@ -157,6 +200,7 @@ try {
   buildShelfMenu(canManage);
   sectionNav('books', data.role);
   renderTabs();
+  renderRecent();
   render('');
 } catch (err) {
   buildShelfMenu(false);
