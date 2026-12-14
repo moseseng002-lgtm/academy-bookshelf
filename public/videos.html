@@ -8,12 +8,13 @@
 </head>
 <body class="section-page" data-area="videos">
   <header class="topbar">
-    <div class="logo" id="logo"></div>
-    <h1 id="site">Academy Bookshelf</h1>
-    <input class="search" id="search" type="search" placeholder="Find">
+    <a class="brand" href="/"><span class="logo" id="logo"></span><h1 id="site">Academy Bookshelf</h1></a>
+    <nav class="section-tabs" id="sections"></nav>
+    <input class="search" id="search" type="search" placeholder="Find a video">
     <button class="btn secondary" id="menuBtn" type="button"></button>
   </header>
   <main class="shelf-wrap">
+    <button class="btn secondary upload-toggle hidden" id="uploadToggle" type="button"></button>
     <section class="card res-upload hidden" id="uploadCard">
       <h2 id="uploadTitle"></h2>
       <div class="form-grid">

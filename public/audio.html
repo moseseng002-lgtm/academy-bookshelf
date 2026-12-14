@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audio</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="section-page audio-page" data-area="audio">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="logo" id="logo"></span><h1 id="site">Academy Bookshelf</h1></a>
+    <nav class="section-tabs" id="sections"></nav>
+    <input class="search" id="search" type="search" placeholder="Find a track">
+    <button class="btn secondary" id="menuBtn" type="button"></button>
+  </header>
+  <main class="shelf-wrap">
+    <button class="btn secondary upload-toggle hidden" id="uploadToggle" type="button"></button>
+    <section class="card res-upload hidden" id="uploadCard">
+      <h2>Add audio</h2>
+      <div class="form-grid">
+        <label class="field">Group<input id="group" list="groupList" maxlength="60" placeholder="For example: Songs"></label>
+        <label class="field file-field">Sound files<input id="files" type="file" multiple accept=".mp3,.m4a,.aac,.wav,.ogg,audio/*"></label>
+        <div class="form-actions"><button class="btn" id="uploadBtn" type="button">Add</button></div>
+      </div>
+      <div class="progress-list" id="progress"></div>
+    </section>
+    <div class="chip-row" id="bookTabs"></div>
+    <div id="tracks"><div class="empty">Loading...</div></div>
+  </main>
+  <datalist id="groupList"></datalist>
+
+  <div class="audio-bar hidden" id="bar">
+    <div class="ab-info">
+      <span class="ab-num" id="abNum"></span>
+      <div class="ab-text"><b id="abTitle"></b><small id="abBook"></small></div>
+    </div>
+    <div class="ab-controls">
+      <button class="ab-btn" id="abPrev" title="Previous track"></button>
+      <button class="ab-play" id="abPlay" title="Play or pause"></button>
+      <button class="ab-btn" id="abNext" title="Next track"></button>
+    </div>
+    <div class="ab-seek">
+      <span id="abTime">0:00</span>
+      <input type="range" id="abSeek" min="0" max="1000" value="0" aria-label="Position">
+      <span id="abDur">0:00</span>
+    </div>
+    <div class="ab-options">
+      <button class="chip" data-rate="0.75">Slow</button>
+      <button class="chip active" data-rate="1">Normal</button>
+      <button class="chip" data-rate="1.25">Fast</button>
+      <button class="chip" id="abRepeat" title="Play this track again and again">Repeat</button>
+      <button class="chip active" id="abAuto" title="Play the next track when this one ends">Play all</button>
+      <a class="chip hidden" id="abPage">Open page</a>
+      <button class="chip hidden" id="abVideo">Video</button>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+  </div>
+
+  <div class="modal hidden" id="videoModal">
+    <div class="video-title" id="videoTitle"></div>
+    <video id="video" controls playsinline></video>
+    <button class="icon-btn" id="videoClose" title="Close"></button>
+  </div>
+  <script src="/js/common.js"></script>
+  <script src="/js/classtools.js"></script>
+  <script src="/js/audio.js"></script>
+</body>
+</html>

@@ -847,6 +847,7 @@ app.put('/api/library/import', requireTeacher, async (req, res) => {
 const RES_DIR = path.join(LIBRARY_DIR, '_resources');
 const RES_AREAS = {
   videos: { folder: 'videos', ext: VIDEO_EXT, teacherOnly: false },
+  audio: { folder: 'audio', ext: AUDIO_EXT, teacherOnly: false },
   teacher: {
     folder: 'teacher',
     ext: [...PDF_EXT, ...IMAGE_EXT, ...MEDIA_EXT, '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.hwp', '.hwpx', '.txt', '.zip'],
@@ -899,9 +900,49 @@ async function bookVideos() {
       out.push({
         group: book.title,
         book: book.id,
-        items: files.map((f) => ({ title: niceTitle(f).replace(/^unit (\d+)$/i, 'Unit $1'), file: `video/${f}`, url: fileUrl(book.id, `video/${f}`), ext: path.extname(f).slice(1) })),
+        items: files.map((f) => {
+          // "unit-3.mp4" is shown with the unit's name, e.g. "Unit 3 · Where do animals live?"
+          const n = (niceTitle(f).match(/^unit[ -]?(\d+)$/i) || [])[1];
+          const unit = n && book.units.find((u) => new RegExp(`^Unit ${n}\\b`).test(String(u.title)));
+          const title = unit ? String(unit.title) : n ? `Unit ${n}` : niceTitle(f);
+          return { title, file: `video/${f}`, url: fileUrl(book.id, `video/${f}`), ext: path.extname(f).slice(1) };
+        }),
       });
     }
+  }
+  return out;
+}
+
+// Every book's sound files, in the order of the book: "audio/Unit_1/Track_1-03_Reading.mp3" becomes
+// { section: "Unit 1 · Who are your family and friends?", number: "1-03", title: "Reading", page: 10 }.
+async function bookAudio() {
+  const out = [];
+  for (const book of await listBooks()) {
+    const dir = path.join(LIBRARY_DIR, book.id);
+    const files = (await listMedia(dir)).filter((m) => m.type === 'audio' && m.file.startsWith('audio/'));
+    if (!files.length) continue;
+    const buttons = new Map();
+    for (const h of book.hotspots) if (h && h.type === 'audio' && h.file && !buttons.has(h.file)) buttons.set(h.file, h);
+    const exists = (f) => fs.existsSync(path.join(dir, ...String(f).split('/')));
+    const items = files.map(({ file }) => {
+      const parts = file.split('/');
+      const folder = parts.length > 2 ? parts[1] : '';
+      const unitNo = (folder.match(/unit[ _-]?(\d+)/i) || [])[1];
+      const unit = unitNo && book.units.find((u) => new RegExp(`^Unit ${unitNo}\\b`).test(String(u.title)));
+      const stem = path.basename(file, path.extname(file));
+      const m = stem.match(/^(?:track[ _-]*)?(\d+[-.]\d+)[ _-]*(.*)$/i);
+      const h = buttons.get(file);
+      return {
+        section: unit ? unit.title : unitNo ? `Unit ${unitNo}` : folder.replace(/_/g, ' ') || 'Tracks',
+        number: m ? m[1] : '',
+        title: (m ? m[2] : stem).replace(/_/g, ' ').trim() || (h && h.title) || stem,
+        file,
+        url: fileUrl(book.id, file),
+        page: h ? Number(h.page) : null,
+        videoUrl: h && h.video && exists(h.video) ? fileUrl(book.id, h.video) : null,
+      };
+    });
+    out.push({ group: book.title, book: book.id, items });
   }
   return out;
 }
@@ -913,6 +954,7 @@ app.get('/api/resources', requireLogin, async (req, res) => {
     role: req.role,
     canManage: teacher && (await libraryWritable()),
     videos: [...(await listArea('videos')), ...(await bookVideos())],
+    audio: [...(await listArea('audio')), ...(await bookAudio())],
     teacher: teacher ? await listArea('teacher') : [],
   });
 });
@@ -924,7 +966,8 @@ app.put('/api/resources/upload', requireTeacher, async (req, res) => {
   const name = safeName(path.basename(String(req.query.name || '').replace(/\\/g, '/')), 150);
   const ext = path.extname(name).toLowerCase();
   if (!name || !conf.ext.includes(ext)) {
-    return res.status(400).json({ error: req.query.area === 'videos' ? 'Please choose an MP4 video.' : 'This kind of file cannot be added here.' });
+    const want = { videos: 'Please choose an MP4 video.', audio: 'Please choose an MP3 sound file.' };
+    return res.status(400).json({ error: want[req.query.area] || 'This kind of file cannot be added here.' });
   }
   const group = safeName(req.query.group || '', 60) || 'Other';
   const dir = path.join(RES_DIR, conf.folder, group);

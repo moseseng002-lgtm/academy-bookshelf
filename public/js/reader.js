@@ -112,6 +112,7 @@ async function baseSize(n) {
 async function show(p, keepScroll) {
   state.page = clampPage(p);
   localStorage.setItem('last:' + bookId, state.page);
+  rememberRecent();
   const nums = pagesFor(state.page);
   updateBookmarkBtn();
   $('pageInput').value = nums.map(labelFor).join('-');
@@ -1258,6 +1259,15 @@ const relayout = () => {
 };
 window.addEventListener('resize', relayout);
 document.addEventListener('fullscreenchange', relayout);
+
+// The home page shows the books opened last ("Continue where you left off").
+function rememberRecent() {
+  try {
+    const list = (JSON.parse(localStorage.getItem('recent-books')) || []).filter((r) => r.id !== bookId);
+    list.unshift({ id: bookId, page: labelFor(pagesFor(state.page)[0]), t: Date.now() });
+    localStorage.setItem('recent-books', JSON.stringify(list.slice(0, 8)));
+  } catch {}
+}
 
 // ---------------------------------------------------------------------------
 // Focus: drag a box around an activity and it fills the screen

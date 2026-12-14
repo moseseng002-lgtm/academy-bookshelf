@@ -401,3 +401,107 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .section-page .btn.small, .video-meta .btn.small { padding: 8px 14px; font-size: 15px; text-decoration: none; margin-top: 0; }
 .section-page .btn.small svg.icon { width: 20px; height: 20px; }
 @media (max-width: 700px) { .file-row { flex-wrap: wrap; } .section-nav { padding: 0 8px; } }
+
+/* ======================================================================
+   Layout refresh: one top bar with the sections, calmer cards, bigger
+   touch targets for smartboards, and a layout that also works on phones.
+   ====================================================================== */
+.topbar { display: grid; grid-template-columns: auto 1fr auto auto; grid-template-areas: "brand tabs search menu"; align-items: center; gap: 14px 18px; padding: 12px 24px; min-height: 76px; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+.topbar .brand { grid-area: brand; display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; min-width: 0; }
+.topbar .brand h1 { font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .search { grid-area: search; width: clamp(180px, 22vw, 320px); }
+.topbar > .btn.secondary, .topbar .menu-anchor { grid-area: menu; justify-self: end; }
+.topbar > .grow { display: none; }
+.section-tabs { grid-area: tabs; display: flex; gap: 6px; justify-content: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.section-tabs::-webkit-scrollbar { display: none; }
+.section-tabs a { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 99px; color: rgba(255,255,255,.82); text-decoration: none; font-weight: 700; font-size: 17px; white-space: nowrap; min-height: 50px; }
+.section-tabs a svg.icon { width: 22px; height: 22px; }
+.section-tabs a:hover { background: rgba(255,255,255,.1); color: #fff; }
+.section-tabs a.active { background: #fff; color: var(--navy); }
+.section-nav { display: none; }
+@media (max-width: 1150px) {
+  .topbar { grid-template-columns: auto 1fr auto; grid-template-areas: "brand search menu" "tabs tabs tabs"; }
+  .section-tabs { justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  .topbar { grid-template-columns: 1fr auto; grid-template-areas: "brand menu" "search search" "tabs tabs"; padding: 10px 12px; }
+  .topbar .search { width: 100%; display: block; }
+  .topbar .brand h1 { font-size: 18px; }
+  .section-tabs a { padding: 10px 14px; font-size: 15px; }
+  .topbar .btn.secondary span { display: none; }
+}
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Home page */
+.recent-wrap, .shelf-tabs { max-width: 1500px; margin: 0 auto; }
+.recent { padding: 24px 28px 0; }
+.recent h2, .shelf h2 { font-size: 22px; margin: 6px 4px 14px; }
+.recent-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.recent-card { display: flex; gap: 16px; align-items: center; padding: 14px; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); text-decoration: none; color: inherit; transition: transform .15s; }
+.recent-card:hover { transform: translateY(-3px); }
+.recent-cover { width: 84px; flex: none; aspect-ratio: 3 / 4; border-radius: 4px 8px 8px 4px; }
+.recent-meta { display: flex; flex-direction: column; gap: 6px; min-width: 0; align-items: flex-start; }
+.recent-meta b { font-size: 17px; line-height: 1.25; }
+.recent-meta small { color: var(--muted); }
+.recent-meta .btn.small { padding: 8px 16px; font-size: 15px; margin-top: 4px; }
+.recent-meta .btn svg.icon { width: 16px; height: 16px; fill: currentColor; }
+.shelf-tabs { padding-top: 26px; }
+.shelf-tab { min-height: 50px; }
+.shelf-tab small { opacity: .6; font-weight: 600; margin-left: 4px; }
+.badge.plain { background: #efe9dc; color: var(--muted); margin-left: 4px; }
+.book-title { font-size: 18px; }
+@media (max-width: 640px) {
+  .shelf-wrap, .recent { padding-left: 12px; padding-right: 12px; }
+  .shelf-row { grid-template-columns: repeat(2, 1fr); gap: 18px 14px; padding: 14px 12px 22px; }
+  .recent-row { grid-template-columns: 1fr; }
+  .shelf-tabs { padding: 16px 12px 0; }
+}
+
+/* Audio */
+.chip-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; }
+.track-book h2 { font-size: 24px; margin: 18px 4px 6px; }
+.track-unit { font-size: 17px; color: var(--muted); margin: 20px 6px 8px; font-weight: 700; }
+.track-list { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.track { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); min-height: 64px; }
+.track:first-child { border-top: 0; }
+.track.current { background: #fff3ee; }
+.track-play { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; }
+.track-play svg.icon { width: 22px; height: 22px; fill: currentColor; }
+.track.current .track-play { background: var(--navy); }
+.track-main { flex: 1; display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; padding: 8px 0; min-width: 0; }
+.track-num { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent-dark); min-width: 3.2em; }
+.track-title { font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-tag { color: var(--teal); display: flex; }
+.track-tag svg.icon { width: 22px; height: 22px; }
+.track-page { flex: none; text-decoration: none; color: var(--navy); font-weight: 700; padding: 8px 12px; border: 2px solid var(--line); border-radius: 99px; font-size: 14px; }
+.track-page:hover { background: #f1ede4; }
+body.has-player { padding-bottom: 150px; }
+.audio-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: var(--navy); color: #fff; display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1.6fr); grid-template-areas: "info controls seek" "options options options"; gap: 8px 20px; align-items: center; padding: 12px 24px 14px; box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+.ab-info { grid-area: info; display: flex; gap: 12px; align-items: center; min-width: 0; }
+.ab-num { font-weight: 800; font-size: 20px; background: var(--accent); border-radius: 10px; padding: 8px 10px; font-variant-numeric: tabular-nums; }
+.ab-text { display: flex; flex-direction: column; min-width: 0; }
+.ab-text b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-text small { color: rgba(255,255,255,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-controls { grid-area: controls; display: flex; gap: 10px; align-items: center; }
+.ab-btn { width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(255,255,255,.12); color: #fff; display: grid; place-items: center; }
+.ab-btn svg.icon { fill: currentColor; }
+.ab-play { width: 68px; height: 68px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; }
+.ab-play svg.icon { width: 32px; height: 32px; fill: currentColor; }
+.ab-seek { grid-area: seek; display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 14px; }
+.ab-seek input { flex: 1; accent-color: var(--accent); height: 32px; }
+.ab-options { grid-area: options; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.ab-options .chip { font-size: 15px; padding: 8px 14px; text-decoration: none; color: var(--navy); }
+.ab-options .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (max-width: 800px) {
+  .audio-bar { grid-template-columns: 1fr auto; grid-template-areas: "info controls" "seek seek" "options options"; padding: 10px 12px; }
+  body.has-player { padding-bottom: 230px; }
+  .track-title { white-space: normal; }
+}
+
+.ab-num { white-space: nowrap; }
+@media (max-width: 640px) { .ab-num { font-size: 16px; padding: 6px 8px; } .ab-btn { width: 44px; height: 44px; } .ab-play { width: 58px; height: 58px; } }
+.upload-toggle { align-self: flex-start; }
+.upload-toggle.open { background: #fff; }
+@media (max-width: 900px) { .topbar .search { display: block; } }
+.video-play { place-items: end start; padding: 12px; }
+.video-play svg.icon { width: 52px; height: 52px; padding: 13px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }

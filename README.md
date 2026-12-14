@@ -215,12 +215,16 @@ plays again and again. Tap a third time to stop.
 random (type your class lists once; they are saved on that smartboard), a **Scoreboard** for 2 to 6 teams, and a
 **Whiteboard** with blank, lined, grid and 4-line handwriting paper. Each tool opens in a small window you can drag.
 
-**Sections:** the bar under the title has **Books**, **Videos** and **Teacher resources** (teachers only).
+**Sections:** the top bar has **Books**, **Videos**, **Audio** and **Teacher resources** (teachers only).
+**Audio** lists every book's tracks by unit, with the page each track belongs to, plus any audio added on that page.
+Its player has Slow / Normal / Fast, Repeat, **Play all** (plays the next track when one ends), Open page, and the
+read-along Video when a track has one. The home page also shows **Continue where you left off** with the last books
+opened on that smartboard.
 On Books, the tabs pick a shelf (or a level, when all books are on one shelf).
 **Videos** shows every book's own videos (from its `video` folder) and any videos added on that page, for teachers and students.
 **Teacher resources** holds worksheets, tests and other files (PDF, Word, PowerPoint, Excel, Hangul, pictures, sound) that only
 teachers can see. On both pages teachers can add files in groups, such as "Bridging Course 1", and remove them.
-These files are kept in the `_resources` folder inside the library.
+These files are kept in the `_resources` folder inside the library (`videos`, `audio` and `teacher`).
 
 Keyboard (if the smartboard has one): left and right arrows turn pages, `+` and `-` zoom, `0` fits, `f` is full screen,
 `Esc` closes the spotlight or cover.

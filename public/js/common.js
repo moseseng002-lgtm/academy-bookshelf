@@ -46,6 +46,8 @@ const ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>',
+  prevTrack: '<path d="M6 5v14"/><path d="M19 5L9 12l10 7z"/>',
+  nextTrack: '<path d="M18 5v14"/><path d="M5 5l10 7-10 7z"/>',
   folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
   file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
@@ -123,23 +125,94 @@ function classToolItems() {
   ];
 }
 
-// The row of sections under the top bar: Books, Videos and (teachers) Teacher resources.
+// The sections (Books, Videos, Audio, Teacher resources) in the top bar.
 function sectionNav(active, role) {
-  const nav = document.createElement('nav');
-  nav.className = 'section-nav';
+  let nav = document.getElementById('sections');
+  if (!nav) {
+    nav = document.createElement('nav');
+    nav.className = 'section-tabs';
+    const bar = document.querySelector('.topbar');
+    const brand = bar.querySelector('.brand, h1');
+    brand.after(nav);
+  }
   const items = [
     ['books', '/', 'book', 'Books'],
     ['videos', '/videos', 'video', 'Videos'],
+    ['audio', '/audio', 'audio', 'Audio'],
     role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher resources'] : null,
   ].filter(Boolean);
-  nav.innerHTML = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}">${icon(ic)}<span>${label}</span></a>`).join('');
-  const bar = document.querySelector('.topbar');
-  bar.parentNode.insertBefore(nav, bar.nextSibling);
+  nav.innerHTML = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}"${id === active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
   return nav;
+}
+
+// The usual Menu: book tools for teachers, the class tools, and Log out.
+function pageMenu(data) {
+  const manage = data && data.canManage;
+  makeMenu(document.getElementById('menuBtn'), [
+    manage && { label: 'Add a book', icon: 'plus', href: '/manage#add' },
+    manage && { label: 'Manage books', icon: 'gear', href: '/manage' },
+    manage && 'sep',
+    ...classToolItems(),
+    'sep',
+    { label: 'Log out', icon: 'logout', onClick: logout },
+  ]);
+}
+
+// Upload files one after another, each with its own progress bar. urlFor(file) gives the address.
+async function uploadAll(files, list, urlFor) {
+  list.innerHTML = '';
+  let ok = 0;
+  for (const file of files) {
+    const row = document.createElement('div');
+    row.className = 'prog';
+    row.innerHTML = `<span class="prog-name">${escapeHtml(file.name)}</span><span class="prog-bar"><i></i></span><span class="prog-state">Waiting</span>`;
+    list.appendChild(row);
+    const bar = row.querySelector('i');
+    const state = row.querySelector('.prog-state');
+    try {
+      await new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('PUT', urlFor(file));
+        x.upload.onprogress = (e) => {
+          if (!e.lengthComputable) return;
+          bar.style.width = Math.round((e.loaded / e.total) * 100) + '%';
+          state.textContent = Math.round((e.loaded / e.total) * 100) + '%';
+        };
+        x.onload = () => {
+          let d = {};
+          try { d = JSON.parse(x.responseText); } catch {}
+          if (x.status >= 200 && x.status < 300) resolve(d);
+          else reject(new Error(d.error || `Upload failed (${x.status})`));
+        };
+        x.onerror = () => reject(new Error('The connection was lost during the upload.'));
+        x.send(file);
+      });
+      bar.style.width = '100%';
+      row.classList.add('ok');
+      state.textContent = 'Added';
+      ok += 1;
+    } catch (err) {
+      row.classList.add('bad');
+      state.textContent = err.message;
+    }
+  }
+  return ok;
 }
 
 function fileSize(bytes) {
   if (!bytes) return '';
   if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
   return (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
+}
+
+// Teachers: the "Add ..." form opens from a button, so the page starts with the content.
+function setupUploadToggle(label) {
+  const btn = document.getElementById('uploadToggle');
+  const card = document.getElementById('uploadCard');
+  btn.innerHTML = icon('plus') + `<span>${escapeHtml(label)}</span>`;
+  btn.classList.remove('hidden');
+  btn.addEventListener('click', () => {
+    card.classList.toggle('hidden');
+    btn.classList.toggle('open', !card.classList.contains('hidden'));
+  });
 }

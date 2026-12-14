@@ -249,6 +249,12 @@ test('Videos are for everyone; Teacher resources are for teachers only', async (
     const forStudent = await (await fetch(base + '/api/resources', { headers: { cookie: student.cookie } })).json();
     assert.ok(forStudent.videos.some((g) => g.group === 'Songs' && g.items[0].title === 'Hello Song'));
     assert.ok(forStudent.videos.some((g) => g.book === 'sample-book')); // the book's own video
+    const bookAudio = forStudent.audio.find((g) => g.book === 'sample-book');
+    assert.ok(bookAudio && bookAudio.items.some((t) => t.file === 'audio/track-01.mp3' && t.page === 2)); // the book's tracks, with their page
+    const a = await fetch(base + '/api/resources/upload?area=audio&group=Songs&name=Hello.mp3', { method: 'PUT', headers: { cookie: teacher.cookie }, body: 'snd' });
+    assert.strictEqual(a.status, 200);
+    const notMp3 = await fetch(base + '/api/resources/upload?area=audio&name=Hello.mp4', { method: 'PUT', headers: { cookie: teacher.cookie }, body: 'x' });
+    assert.strictEqual(notMp3.status, 400);
     assert.strictEqual(forStudent.teacher.length, 0);
     assert.strictEqual((await fetch(base + tFile.url, { headers: { cookie: student.cookie } })).status, 403);
     assert.strictEqual((await fetch(base + '/library/_resources/teacher/Tests/Unit%201%20test.docx', { headers: { cookie: student.cookie } })).status, 404);
