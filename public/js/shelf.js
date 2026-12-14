@@ -193,7 +193,7 @@ searchEl.addEventListener('input', () => render(searchEl.value));
 
 try {
   const data = await api('/api/books');
-  document.getElementById('site').textContent = data.siteName;
+  setSiteName(data.siteName);
   document.title = data.siteName;
   books = data.books;
   canManage = Boolean(data.canManage);

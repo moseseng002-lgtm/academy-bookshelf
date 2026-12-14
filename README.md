@@ -218,6 +218,9 @@ random (type your class lists once; they are saved on that smartboard), a **Scor
 **Whiteboard** with blank, lined, grid and 4-line handwriting paper. Each tool opens in a small window you can drag.
 
 **Sections:** the top bar has **Books**, **Videos**, **Audio** and **Teacher resources** (teachers only).
+When the window is narrow, the academy name gets smaller, then shows only the logo, then the buttons move to a second row.
+On Videos, Audio and Teacher resources, tap a heading (a book, a group or a unit) to fold its list away or open it again;
+**Open all** and **Close all** do every heading at once. Each smartboard remembers which ones are closed.
 **Audio** lists every book's tracks by unit, with the page each track belongs to, plus any audio added on that page.
 Its player has Slow / Normal / Fast, Repeat, **Play all** (plays the next track when one ends), Open page, and the
 read-along Video when a track has one. The home page also shows **Continue where you left off** with the last books

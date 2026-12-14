@@ -32,13 +32,15 @@
     for (const g of groups) {
       const section = document.createElement('section');
       section.className = 'shelf';
-      section.innerHTML = `<h2>${escapeHtml(g.group)}${g.book ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}</h2>`;
+      section.innerHTML = `<h2><span class="fold-title">${escapeHtml(g.group)}</span>${g.book ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}</h2>`;
       const row = document.createElement('div');
       row.className = isVideos ? 'video-grid' : 'file-list';
       for (const it of g.items) row.appendChild(isVideos ? videoCard(g, it) : fileRow(g, it));
       section.appendChild(row);
+      makeFold(section.querySelector('h2'), row, { page: area, key: g.group, count: g.items.length, remember: !q });
       el.appendChild(section);
     }
+    foldBar(el);
   }
 
   function videoCard(g, it) {
@@ -143,7 +145,7 @@
   // Show the section buttons straight away, so they are there even if loading fails.
   sectionNav(isVideos ? 'videos' : 'teacher');
   load().then(() => {
-    document.getElementById('site').textContent = data.siteName;
+    setSiteName(data.siteName);
     document.title = `${isVideos ? 'Videos' : 'Teacher resources'} - ${data.siteName}`;
     sectionNav(isVideos ? 'videos' : 'teacher', data.role);
     setupUpload();
