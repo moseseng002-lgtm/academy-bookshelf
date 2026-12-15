@@ -799,22 +799,34 @@ async function importZip(file, zipName, side = '') {
     const report = [];
     // A folder called "Teacher resources" (anywhere outside a book) goes to the Teacher resources page:
     // "Teacher resources/ODBC6/Tests.pdf" -> group "ODBC6"; files right inside it go to the group "Other".
+    // A folder called "Tests" goes to the Tests page in the same way. Inside a book's own folder
+    // (one with the book's PDF in it) these folders are left alone and stay with the book.
+    const bookTops = new Set([...byName.keys()].map((n) => n.split('/')).filter((p) => p.length === 2 && PDF_EXT.includes(path.extname(p[1]).toLowerCase())).map((p) => p[0]));
     const resPlan = new Map();
     for (const name of [...byName.keys()]) {
       const parts = name.split('/');
-      const at = parts.findIndex((p) => /^teacher[ _-]?resources$/i.test(p));
+      let area = null;
+      const at = parts.findIndex((p) => {
+        if (/^teacher[ _-]?resources$/i.test(p)) area = 'teacher';
+        else if (/^tests?$/i.test(p)) area = 'tests';
+        else return false;
+        return true;
+      });
       if (at < 0 || at > 1 || parts.length - at < 2) continue;
+      if (area === 'tests' && at === 1 && bookTops.has(parts[0])) continue;
       const entry = byName.get(name);
       byName.delete(name);
       const rest = parts.slice(at + 1);
       const group = rest.length > 1 ? safeName(rest[0], 60) : 'Other';
       const file = safeName(rest[rest.length - 1], 150);
-      if (!group || !file || isHiddenName(file) || !RES_AREAS.teacher.ext.includes(path.extname(file).toLowerCase())) continue;
-      if (!resPlan.has(group)) resPlan.set(group, []);
-      resPlan.get(group).push({ entry, file });
+      if (!group || !file || isHiddenName(file) || !RES_AREAS[area].ext.includes(path.extname(file).toLowerCase())) continue;
+      const key = `${area}\n${group}`;
+      if (!resPlan.has(key)) resPlan.set(key, []);
+      resPlan.get(key).push({ entry, file });
     }
-    for (const [group, files] of resPlan) {
-      const dir = path.join(resRoot(side), RES_AREAS.teacher.folder, group);
+    for (const [key, files] of resPlan) {
+      const [area, group] = key.split('\n');
+      const dir = path.join(resRoot(side), RES_AREAS[area].folder, group);
       await fsp.mkdir(dir, { recursive: true });
       let added = 0;
       for (const { entry, file } of files) {
@@ -822,7 +834,7 @@ async function importZip(file, zipName, side = '') {
         await extractEntry(zip, entry, path.join(dir, file));
         added += 1;
       }
-      report.push({ id: `Teacher resources: ${group}`, files: added, area: 'teacher' });
+      report.push({ id: `${area === 'tests' ? 'Tests' : 'Teacher resources'}: ${group}`, files: added, area });
     }
     const plan = byName.size ? planZip([...byName.keys()], zipName) : [];
     for (const book of plan) {
@@ -892,7 +904,8 @@ app.put('/api/library/import', requireTeacher, async (req, res) => {
 // ---------------------------------------------------------------------------
 // They live in the "_resources" folder inside the library:
 //   _resources/videos/<group>/<file>    videos for everyone (teachers and students)
-//   _resources/teacher/<group>/<file>   worksheets, tests and other files, teachers only
+//   _resources/teacher/<group>/<file>   worksheets and other files, teachers only
+//   _resources/tests/<group>/<file>     tests to view and print, teachers only
 // The books' own videos (each book's "video" folder) are shown in Videos too.
 const RES_DIR = path.join(LIBRARY_DIR, '_resources');
 // The Korean side keeps its own Videos, Audio and Teacher resources in _resources/korean/<area>/<group>/<file>.
@@ -906,6 +919,8 @@ const RES_AREAS = {
     teacherOnly: true,
   },
 };
+// Tests: printable tests and quizzes, teachers only. _resources/tests/<group>/<file>
+RES_AREAS.tests = { folder: 'tests', ext: RES_AREAS.teacher.ext, teacherOnly: true };
 
 function resUrl(area, rel, side) {
   return `/resources-files/${side === 'korean' ? 'korean/' : ''}${area}/${rel.split('/').map(encodeURIComponent).join('/')}`;
@@ -1010,6 +1025,7 @@ app.get('/api/resources', requireLogin, async (req, res) => {
     videos: [...(await listArea('videos', side)), ...(await bookVideos(side))],
     audio: [...(await listArea('audio', side)), ...(await bookAudio(side))],
     teacher: teacher ? await listArea('teacher', side) : [],
+    tests: teacher ? await listArea('tests', side) : [],
   });
 });
 

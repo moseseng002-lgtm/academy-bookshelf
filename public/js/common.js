@@ -36,6 +36,8 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
+  test: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10l1.5 1.5 3-3M8.5 16h7"/>',
+  print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 6 5"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4"/><path d="M12 13v4M8 21h8M9 17h6v4H9z"/>',
@@ -273,6 +275,7 @@ function sectionNav(active, role) {
     ['videos', '/videos', 'video', 'Videos'],
     ['audio', '/audio', 'audio', 'Audio'],
     role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher<span class="tab-more"> resources</span>'] : null,
+    role === 'teacher' ? ['tests', '/tests', 'test', 'Tests'] : null,
   ].filter(Boolean);
   const side = currentSide();
   // These pick which books to show, not the language, so in Korean they say "books" to keep that clear.
@@ -310,7 +313,7 @@ function setSiteName(name) {
 // Make the header fit without cutting anything off. Step by step, only as far as needed:
 // 1. everything on one row; 2. a smaller academy name on two lines and a narrower search box;
 // 3. only the logo instead of the name; 4. the section buttons on their own row.
-const TOPBAR_STEPS = ['', 'compact', 'compact logo-only', 'stacked'];
+const TOPBAR_STEPS = ['', 'compact', 'compact short', 'compact short logo-only', 'stacked'];
 function fitTopbar() {
   const nav = document.getElementById('sections');
   const bar = nav && nav.closest('.topbar');
@@ -319,7 +322,7 @@ function fitTopbar() {
   if (name) bar.querySelector('.brand').title = name.textContent;
   const tight = () => nav.scrollWidth > nav.clientWidth + 1;
   const set = (step) => {
-    bar.classList.remove('compact', 'logo-only', 'stacked');
+    bar.classList.remove('compact', 'short', 'logo-only', 'stacked');
     if (step) bar.classList.add(...step.split(' '));
   };
   for (const step of TOPBAR_STEPS) {
@@ -333,7 +336,7 @@ function fitTopbar() {
 (function earlyTopbar() {
   const nav = document.getElementById('sections');
   if (!nav || !nav.closest('.topbar')) return;
-  const active = { '/': 'books', '/videos': 'videos', '/audio': 'audio', '/resources': 'teacher' }[location.pathname];
+  const active = { '/': 'books', '/videos': 'videos', '/audio': 'audio', '/resources': 'teacher', '/tests': 'tests' }[location.pathname];
   if (!active) return;
   let name = null, role = null;
   try { name = localStorage.getItem('site-name'); role = localStorage.getItem('nav-role'); } catch (e) { /* private mode */ }
@@ -345,15 +348,21 @@ function fitTopbar() {
 // The usual Menu: book tools for teachers, the class tools, and Log out.
 function pageMenu(data) {
   const manage = data && data.canManage;
+  const teacher = manage || (data && data.role === 'teacher') || isTeacherHere();
   makeMenu(document.getElementById('menuBtn'), [
     manage && { label: 'Add a book', icon: 'plus', href: '/manage#add' },
     manage && { label: 'Manage books', icon: 'gear', href: '/manage' },
-    manage && 'sep',
+    teacher && { label: 'Tests', icon: 'test', href: '/tests' },
+    teacher && 'sep',
     ...classToolItems(),
     'sep',
     ...teacherMenuItems(),
     { label: 'Log out', icon: 'logout', onClick: logout },
   ]);
+}
+
+function isTeacherHere() {
+  try { return localStorage.getItem('nav-role') === 'teacher'; } catch (e) { return false; }
 }
 
 // "Switch teacher (Name)" for the Menu, when teacher profiles are in use.

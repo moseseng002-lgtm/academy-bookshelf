@@ -442,6 +442,7 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .topbar.compact .section-tabs { gap: 2px; }
 .topbar.compact .section-tabs a { padding-left: 12px; padding-right: 12px; }
 .topbar.logo-only .brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.topbar.short .section-tabs .tab-more { display: none; }
 @media (max-width: 640px) {
   .topbar { grid-template-columns: 1fr auto; grid-template-areas: "brand menu" "search search" "tabs tabs"; padding: 10px 12px; }
   .topbar .search { width: 100%; display: block; }
@@ -606,3 +607,10 @@ body.dragging .drop-zone { border-color: var(--accent); background: #fff3ee; tra
 .side-pick label { flex: 1; display: flex; align-items: center; gap: 10px; border: 2px solid var(--line); border-radius: 12px; padding: 12px 14px; font-weight: 600; cursor: pointer; min-width: 160px; }
 .side-pick label:has(input:checked) { border-color: var(--accent); background: #fff3ee; }
 .side-pick input { width: 20px; height: 20px; accent-color: var(--accent); }
+
+/* Tests page: the hidden frame used to print a file */
+.print-frame { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+@media (max-width: 700px) {
+  .file-row { flex-wrap: wrap; }
+  .file-row .file-name { flex: 1 1 60%; }
+}

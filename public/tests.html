@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tests</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="section-page" data-area="tests">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="logo" id="logo"></span><h1 id="site">Academy Bookshelf</h1></a>
+    <nav class="section-tabs" id="sections"></nav>
+    <input class="search" id="search" type="search" placeholder="Find a test">
+    <button class="btn secondary" id="menuBtn" type="button"></button>
+  </header>
+  <main class="shelf-wrap">
+    <button class="btn secondary upload-toggle hidden" id="uploadToggle" type="button"></button>
+    <section class="card res-upload hidden" id="uploadCard">
+      <h2 id="uploadTitle"></h2>
+      <div class="form-grid">
+        <label class="field">Group<input id="group" list="groupList" maxlength="60" placeholder="For example: Bridging Course 6"></label>
+        <label class="field file-field">Files<input id="files" type="file" multiple></label>
+        <div class="form-actions"><button class="btn" id="uploadBtn" type="button">Add</button></div>
+      </div>
+      <div class="progress-list" id="progress"></div>
+    </section>
+    <div id="groups"><div class="empty">Loading...</div></div>
+  </main>
+  <datalist id="groupList"></datalist>
+  <div class="modal hidden" id="videoModal">
+    <div class="video-title" id="videoTitle"></div>
+    <video id="video" controls playsinline></video>
+    <button class="icon-btn" id="videoClose" title="Close"></button>
+  </div>
+  <script src="/js/i18n.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/classtools.js"></script>
+  <script src="/js/sections.js"></script>
+</body>
+</html>

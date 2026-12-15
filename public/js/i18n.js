@@ -106,6 +106,10 @@
     'The bookshelf was updated, but the program is still running the old version. Close the bookshelf window on the PC and start it again, then reload this page.': '책장이 업데이트되었지만 프로그램은 아직 예전 버전으로 실행 중입니다. PC에서 책장 창을 닫고 다시 시작한 뒤 이 페이지를 새로 고치세요.',
     'Word': '워드', 'PowerPoint': '파워포인트', 'Excel': '엑셀', 'Hangul': '한글', 'Sound': '소리', 'Zip': '압축 파일', 'Text': '텍스트', 'Picture': '그림', 'PDF': 'PDF',
 
+    'Tests': '시험지', 'Find a test': '시험지 찾기', 'Add tests': '시험지 추가', 'View': '열어 보기', 'Print': '인쇄',
+    'Getting ready...': '준비 중...', 'No tests yet.': '아직 시험지가 없습니다.',
+    'Add tests above, or put a "Tests" folder in a zip and drop it on Manage books.': '위에서 시험지를 추가하거나, zip에 "Tests" 폴더를 넣어 책 관리에 놓으세요.',
+    'Add worksheets and other files above.': '학습지 등 파일을 위에서 추가하세요.',
     // Class tools
     'Go on': '계속', 'New class': '새 반', 'Pick a name': '이름 뽑기', 'No repeats': '중복 없이', 'One name on each line': '한 줄에 한 명씩',
     'Delete class': '반 삭제', 'Class': '반', 'Class name': '반 이름', 'Add team': '팀 추가', 'Remove team': '팀 빼기',
@@ -181,6 +185,7 @@
   const KO_PATTERNS = [
     [/^Switch teacher \((.+)\)$/, '선생님 바꾸기 ($1)'],
     [/^Teacher resources: (.+)$/, '교사 자료: $1'],
+    [/^Tests: (.+)$/, '시험지: $1'],
     [/^Getting (\d+) files? ready$/, '파일 $1개 준비 중'],
     [/^Uploading (.+)$/, '$1 올리는 중'],
     [/^Unit (\d+)$/, '$1단원'],
@@ -214,7 +219,7 @@
     [/^: not added\. (.+)$/, ': 추가 안 됨. $1'],
     [/^"(.+)" was removed from the shelf\. It is kept in the #deleted folder inside the library, in case you need it back\.$/, '"$1" 책을 책장에서 뺐습니다. 다시 필요할 때를 위해 라이브러리의 #deleted 폴더에 보관됩니다.'],
     [/^This zip could not be opened: (.+)$/, '이 zip을 열 수 없습니다: $1'],
-    [/^(Audio|Videos|Teacher resources|Who's teaching\?|Manage books|Bookshelf|Log in) - (.+)$/, (m, a, s) => `${KO[a] || a} - ${s}`],
+    [/^(Audio|Videos|Teacher resources|Tests|Who's teaching\?|Manage books|Bookshelf|Log in) - (.+)$/, (m, a, s) => `${KO[a] || a} - ${s}`],
     [/^(\d+) sound files? · (\d+) videos? · (\d+) buttons?$/, '소리 $1 · 영상 $2 · 버튼 $3'],
     [/^Unit (\d+) · (.+)$/, '$1단원 · $2'],
     [/^Level (\S+)$/, '레벨 $1'],

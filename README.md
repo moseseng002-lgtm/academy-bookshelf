@@ -228,8 +228,11 @@ opened on that smartboard.
 On Books, the tabs pick a shelf (or a level, when all books are on one shelf).
 **Videos** shows every book's own videos (from its `video` folder) and any videos added on that page, for teachers and students.
 **Teacher resources** holds worksheets, tests and other files (PDF, Word, PowerPoint, Excel, Hangul, pictures, sound) that only
-teachers can see. On both pages teachers can add files in groups, such as "Bridging Course 1", and remove them.
-These files are kept in the `_resources` folder inside the library (`videos`, `audio` and `teacher`).
+teachers can see. **Tests** (also in the Menu) is the same for tests and quizzes, with **View** and **Print** buttons:
+Print opens the print window straight away for a PDF or a picture. On these pages teachers can add files in groups,
+such as "Bridging Course 1", and remove them. A zip with a `Tests` folder (for example `Tests/Bridging Course 6/Unit 1 Test.pdf`)
+dropped on **Manage books** fills the Tests page.
+These files are kept in the `_resources` folder inside the library (`videos`, `audio`, `teacher` and `tests`).
 
 Keyboard (if the smartboard has one): left and right arrows turn pages, `+` and `-` zoom, `0` fits, `f` is full screen,
 `Esc` closes the spotlight or cover.
