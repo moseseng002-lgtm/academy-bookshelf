@@ -787,7 +787,7 @@ function buildToolbar() {
     toolButton('undo', 'undo', 'Undo'),
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="Teach">',
     groupButton('show', 'eye', 'Show', 'Spotlight, cover, focus and magnifier'),
-    teacher && hasAnswers ? toolButton('answers', 'answers', 'Answers', 'Show or hide the answers') : '',
+    teacher && hasAnswers ? toolButton('answers', 'answers', 'Answers', 'Show or hide the answer buttons') : '',
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="View">',
     toolButton('fit', 'fit', 'Fit', 'Fit the page to the screen'),
     toolButton('spread', 'spread', 'Pages', 'One page or two pages'),
@@ -947,14 +947,18 @@ function setBoxes(on) {
   setToolActive();
 }
 
+// The Answers tool shows the small eye buttons next to each activity; tapping an eye shows
+// that activity's answers. Turning Answers off hides the eyes and every answer again.
 function setAnswers(on) {
   state.showAnswers = on;
   reader.classList.toggle('show-answers', on);
   if (on) document.querySelectorAll('.answer.off').forEach((a) => a.classList.remove('off'));
-  const onScreen = state.pageViews.map((v) => v.n);
-  for (const h of state.book.hotspots) {
-    if (h.fields && onScreen.includes(Number(h.page))) h.fields.forEach((f) => { f._shown = on; });
-    if (h.lines && onScreen.includes(Number(h.page))) h._linesShown = on;
+  else {
+    for (const h of state.book.hotspots) {
+      if (h.fields) h.fields.forEach((f) => { f._shown = false; });
+      if (h.lines) h._linesShown = false;
+    }
+    $('answerBox').classList.add('hidden');
   }
   refreshLayers();
   setToolActive();
