@@ -220,5 +220,5 @@ try {
   render('');
 } catch (err) {
   buildShelfMenu(false);
-  if (err.message !== 'Not logged in') shelvesEl.innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
+  showLoadError(shelvesEl, err);
 }
