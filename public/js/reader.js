@@ -1426,13 +1426,27 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') { if (state.tool === 'focus' || state.tool === 'note') setTool('hand'); $('drawer').classList.add('hidden'); toggleMagnifier(false); finishFieldEditing(); closeOverlays(); closeVideo(); closeEditor(); closeToolPop(); $('answerBox').classList.add('hidden'); }
 });
 
+// Redraw the pages when the window changes size. On a smartboard the on-screen keyboard
+// shrinks the window as it opens; redrawing then would replace the answer box being typed in,
+// which closes the keyboard again. So while someone is typing, wait until they finish.
 let resizeTimer = null;
+let layoutWaiting = false;
+const typingNow = () => {
+  const a = document.activeElement;
+  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+};
 const relayout = () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => state.pdf && show(state.page, true), 150);
+  resizeTimer = setTimeout(() => {
+    if (!state.pdf) return;
+    if (typingNow()) { layoutWaiting = true; return; }
+    layoutWaiting = false;
+    show(state.page, true);
+  }, 150);
 };
 window.addEventListener('resize', relayout);
 document.addEventListener('fullscreenchange', relayout);
+document.addEventListener('focusout', () => { if (layoutWaiting) relayout(); });
 
 // The home page shows the books opened last ("Continue where you left off").
 function rememberRecent() {
