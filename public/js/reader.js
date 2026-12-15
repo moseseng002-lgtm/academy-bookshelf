@@ -229,7 +229,10 @@ function fillLayer(view) {
     btn.style.left = Number(h.x) + '%';
     btn.style.top = Number(h.y) + '%';
     btn.title = h.missing ? `Missing file: ${h.file}` : h.title || h.label || type;
-    btn.innerHTML = icon(type === 'answer' ? 'answers' : type) + (h.label ? `<span class="label">${escapeHtml(h.label)}</span>` : '');
+    // Answer buttons are a small eye next to the activity, like the printed book's answer key icon.
+    // Their label (B, Key...) only shows while editing buttons.
+    btn.innerHTML = icon(type === 'answer' ? 'eye' : type) + (h.label ? `<span class="label">${escapeHtml(h.label)}</span>` : '');
+    if (type === 'answer') btn.setAttribute('aria-label', 'Show answers' + (h.label ? ` for ${h.label}` : ''));
     btn.addEventListener('pointerdown', (e) => { if (state.tool === 'edit' && !fieldEdit) startButtonDrag(e, h, btn, view); });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
