@@ -68,7 +68,7 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 /* ---------------- Reader ---------------- */
 .reader { position: fixed; inset: 0; background: #3a4256; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 .reader-top { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--navy); color: #fff; min-height: 60px; }
-.reader-top .title { flex: 1; font-weight: 700; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reader-top .title { flex: 1; min-width: 0; font-weight: 700; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-width: 48px; height: 48px; padding: 0 12px; border-radius: 12px; border: 0; background: transparent; color: inherit; gap: 6px; font-weight: 600; }
 .icon-btn:hover { background: rgba(255,255,255,.12); }
 .page-box { display: flex; align-items: center; gap: 4px; background: rgba(255,255,255,.1); border-radius: 12px; padding: 2px 4px; }
@@ -138,13 +138,13 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .size-btn.active { background: rgba(255,255,255,.2); }
 
 /* Toolbar at the bottom (default), left or right (for tall smartboards) */
-.reader { display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; grid-template-areas: "top" "main" "bar"; }
+.reader { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; grid-template-areas: "top" "main" "bar"; }
 .reader-top { grid-area: top; }
 .stage-wrap { grid-area: main; position: relative; min-height: 0; min-width: 0; display: flex; }
 .stage-wrap .stage { flex: 1; }
 .toolbar { grid-area: bar; }
-.reader.bar-left { grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; grid-template-areas: "top top" "bar main"; }
-.reader.bar-right { grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; grid-template-areas: "top top" "main bar"; }
+.reader.bar-left { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "top top" "bar main"; }
+.reader.bar-right { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; grid-template-areas: "top top" "main bar"; }
 .reader.bar-left .toolbar, .reader.bar-right .toolbar { flex-direction: column; flex-wrap: nowrap; overflow-y: auto; padding: 8px 6px; justify-content: flex-start; min-height: 0; }
 .reader.bar-left .tool-sep, .reader.bar-right .tool-sep { width: 40px; height: 1px; margin: 4px 0; }
 .reader.bar-left .swatches, .reader.bar-right .swatches, .reader.bar-left .tool-row, .reader.bar-right .tool-row { flex-direction: column; flex-wrap: nowrap; }
@@ -473,7 +473,7 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .book-title { font-size: 18px; }
 @media (max-width: 640px) {
   .shelf-wrap, .recent { padding-left: 12px; padding-right: 12px; }
-  .shelf-row { grid-template-columns: repeat(2, 1fr); gap: 18px 14px; padding: 14px 12px 22px; }
+  .shelf-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; padding: 14px 12px 22px; }
   .recent-row { grid-template-columns: 1fr; }
   .shelf-tabs { padding: 16px 12px 0; }
 }
@@ -615,6 +615,43 @@ body.dragging .drop-zone { border-color: var(--accent); background: #fff3ee; tra
   .file-row .file-name { flex: 1 1 60%; }
 }
 
+/* ---------------- Phones (375px and similar) ----------------
+   Long titles wrap instead of pushing the page sideways, padding is
+   tighter so cards keep room for their content, and small labels stay readable. */
+.book-title, .book-sub, .book-cover .placeholder, .fold-title, .recent-meta b, .mrow-title, .file-name { overflow-wrap: anywhere; }
+.fold-title { min-width: 0; }
+.fold-head .group-link { flex: none; white-space: nowrap; }
+.file-icon b { font-size: 12px; }
+@media (max-width: 640px) {
+  .shelf-row { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .video-grid { grid-template-columns: minmax(0, 1fr); }
+  /* Title next to the arrow; "Open the book" drops to its own line under it */
+  .fold-head { flex-wrap: wrap; }
+  .fold-head .fold-title { flex: 1 1 calc(100% - 110px); }
+  .fold-head .group-link { margin-left: 40px; }
+  .manage { padding: 16px 12px; gap: 16px; }
+  .card { padding: 18px 16px; }
+  .drop-zone { padding: 20px 16px; }
+  .login-page { padding: 12px; }
+  .login-card { padding: 28px 18px; }
+  .pin-pad { grid-template-columns: repeat(3, 76px); gap: 12px; }
+  .pin-pad button { height: 76px; }
+  .file-row { padding: 12px; }
+  .file-icon { width: 48px; }
+  .reader-top { gap: 4px; padding: 6px 8px; }
+  .reader-top .title { font-size: 16px; }
+  .icon-btn { min-width: 44px; padding: 0 8px; }
+  /* The big page-turn arrows on the page do this job on a phone */
+  .reader-top #home span, .page-box #prevTop, .page-box #nextTop { display: none; }
+  .page-box input { width: 48px; }
+  /* One row of tools that scrolls sideways, so the page keeps its height */
+  .reader:not(.bar-left):not(.bar-right) .toolbar, .reader:not(.bar-left):not(.bar-right) .tool-row { flex-wrap: nowrap; justify-content: flex-start; }
+  .reader:not(.bar-left):not(.bar-right) .toolbar { overflow-x: auto; scrollbar-width: none; }
+  .tool, .tool-sep { flex: none; }
+}
+@media (max-width: 420px) {
+  .section-tabs a { font-size: 13px; }
+  .topbar .side-switch button { font-size: 13px; }
 /* ---------------- Home page refresh: clear hierarchy, more room, gentle motion ----------------
    Uses only the palette at the top of this file. Flat colours, no gradients. */
 :root {
@@ -699,7 +736,7 @@ body.dragging .drop-zone { border-color: var(--accent); background: #fff3ee; tra
   .hero-text { margin-bottom: 18px; }
   .recent-card.featured { padding: 16px; gap: 16px; }
   .recent-card.featured .recent-cover { width: 104px; }
-  .shelf-row { gap: 22px 14px; }
+  .shelf-row { gap: 22px 14px; padding: 14px 12px 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .topbar .logo, .recent-card, .book-cover, .btn, .shelf-tab, .section-tabs a { transition: none; }
