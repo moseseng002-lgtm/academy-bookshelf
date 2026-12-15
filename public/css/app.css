@@ -82,7 +82,7 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .page { position: relative; container-type: inline-size; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.35); flex: none; }
 .page + .page { box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 12px 0 18px -12px rgba(0,0,0,.25); }
 .page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.page .ink { z-index: 3; pointer-events: none; }
+.page .ink { z-index: 5; pointer-events: none; } /* drawings sit on top of the typing boxes */
 .reader.drawing .page .ink { pointer-events: auto; touch-action: none; cursor: crosshair; }
 .reader.editing .page { cursor: crosshair; }
 .reader.editing .hotspot { outline: 3px dashed #ffe14d; outline-offset: 3px; cursor: move; touch-action: none; }
@@ -122,7 +122,7 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .tool-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .tool-group.open { background: rgba(255,255,255,.2); }
 .tool-group span { white-space: nowrap; }
-.swatches { display: flex; gap: 6px; padding: 0 4px; }
+.swatches { position: fixed; z-index: 40; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--navy); border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .swatches:empty { display: none; }
 .tool-pop { position: fixed; z-index: 45; background: #fff; color: var(--navy); border-radius: 18px; box-shadow: 0 18px 44px rgba(0,0,0,.35); padding: 8px; display: grid; gap: 4px; width: 320px; }
 .pop-item { display: flex; align-items: center; gap: 14px; border: 0; background: transparent; text-align: left; padding: 12px 14px; border-radius: 12px; color: inherit; min-height: 64px; }
@@ -148,6 +148,8 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .reader.bar-left .toolbar, .reader.bar-right .toolbar { flex-direction: column; flex-wrap: nowrap; overflow-y: auto; padding: 8px 6px; justify-content: flex-start; min-height: 0; }
 .reader.bar-left .tool-sep, .reader.bar-right .tool-sep { width: 40px; height: 1px; margin: 4px 0; }
 .reader.bar-left .swatches, .reader.bar-right .swatches, .reader.bar-left .tool-row, .reader.bar-right .tool-row { flex-direction: column; flex-wrap: nowrap; }
+.reader.pinching .spread { will-change: transform; }
+.reader.no-boxes .afield:not(.editing) { display: none; }
 
 /* Spotlight and screen cover */
 .spotlight { position: absolute; inset: 0; z-index: 20; touch-action: none; cursor: move;
@@ -210,13 +212,15 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .answer-box .icon-btn:hover { background: #f1ede4; }
 
 /* Answer boxes on the page */
-.afield { pointer-events: auto; position: absolute; display: flex; align-items: center; border: 2px solid #1e66f5; border-radius: 4px; background: rgba(255,255,255,.85); color: #1e66f5; line-height: 1; overflow: hidden; }
+.afield { pointer-events: auto; position: absolute; display: flex; align-items: center; border: 0; border-radius: 4px; background: rgba(30,102,245,.08); color: #1e66f5; line-height: 1; overflow: hidden; transition: background .15s, box-shadow .15s; }
+.afield:focus-within { background: rgba(255,255,255,.95); box-shadow: 0 0 0 2px rgba(30,102,245,.55); border-radius: 4px; }
 .afield input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--font); color: #1d2a44; padding: 0 .2em; outline: none; user-select: text; -webkit-user-select: text; }
 .afield .feye { flex: none; height: 100%; aspect-ratio: 1.3; border: 0; background: transparent; color: #1e66f5; display: grid; place-items: center; padding: 0; }
+.afield .feye { opacity: .35; }
+.afield:hover .feye, .afield:focus-within .feye { opacity: 1; }
 .afield .feye svg.icon { width: 80%; height: 80%; }
 .afield.shown { border-style: solid; border-color: transparent; border-bottom-color: #1e66f5; background: rgba(255,255,255,.6); cursor: pointer; }
 .afield .ftext { flex: 1; padding: 0 .2em; font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--font); color: #d0182b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.reader:not(.fielding) .afield:not(.shown):not(:focus-within) { border-style: dashed; }
 .reader.drawing .afield { pointer-events: none; }
 /* Matching lines */
 .match-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -225,10 +229,9 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .afield.tick { justify-content: center; cursor: pointer; background: rgba(255,255,255,.5); }
 .afield.tick .ftext { flex: none; padding: 0; font-family: var(--font); font-weight: 800; text-align: center; overflow: visible; }
 .afield.tick .ftext.mine { color: #1d2a44; }
-.afield.circle { background: transparent; border: 2px dashed rgba(30,102,245,.25); border-radius: 50%; cursor: pointer; }
+.afield.circle { background: transparent; border: 1.5px solid rgba(30,102,245,.18); border-radius: 50%; cursor: pointer; }
 .afield.circle.circled { border: 3px solid #1d2a44; }
 .afield.circle.circled.answer-mark { border-color: #d0182b; }
-.reader:not(.fielding) .afield.circle:not(.circled) { border-style: dashed; }
 .afield.editing { border: 2px dashed #ffb300; background: rgba(255,225,77,.25); cursor: move; touch-action: none; }
 .afield.editing.selected { border-style: solid; box-shadow: 0 0 0 3px rgba(255,179,0,.5); }
 .afield.ghost { pointer-events: none; }

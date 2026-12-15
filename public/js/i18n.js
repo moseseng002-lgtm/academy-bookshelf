@@ -115,6 +115,8 @@
     'Getting ready...': '준비 중...', 'No tests yet.': '아직 시험지가 없습니다.',
     'Add tests above, or put a "Tests" folder in a zip and drop it on Manage books.': '위에서 시험지를 추가하거나, zip에 "Tests" 폴더를 넣어 책 관리에 놓으세요.',
     'Add worksheets and other files above.': '학습지 등 파일을 위에서 추가하세요.',
+    'Clear page': '페이지 지우기', 'Typing boxes': '입력 칸', 'Show or hide the boxes for typing answers': '정답 입력 칸 보이기/숨기기',
+    'Zoom in (or pinch with two fingers)': '확대 (두 손가락으로 벌려도 됩니다)', 'Zoom out (or pinch with two fingers)': '축소 (두 손가락으로 오므려도 됩니다)',
     // Class tools
     'Go on': '계속', 'New class': '새 반', 'Pick a name': '이름 뽑기', 'No repeats': '중복 없이', 'One name on each line': '한 줄에 한 명씩',
     'Delete class': '반 삭제', 'Class': '반', 'Class name': '반 이름', 'Add team': '팀 추가', 'Remove team': '팀 빼기',

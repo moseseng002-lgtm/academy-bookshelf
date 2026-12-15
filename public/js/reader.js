@@ -40,6 +40,7 @@ const state = {
   renderId: 0,
 };
 const undoStack = [];
+if (localStorage.getItem('typing-boxes') === '0') reader.classList.add('no-boxes');
 
 // ---------------------------------------------------------------------------
 // Start
@@ -299,8 +300,13 @@ function makeField(view, h, f, i) {
   input.setAttribute('aria-label', `Answer ${i + 1}`);
   input.autocomplete = 'off';
   input.spellcheck = false;
+  input.inputMode = 'text';
+  input.enterKeyHint = 'done';
   input.addEventListener('input', () => { f._typed = input.value; });
   input.addEventListener('pointerdown', (e) => e.stopPropagation());
+  // Some smartboards only bring up the on-screen keyboard after a real focus from a tap.
+  input.addEventListener('pointerup', () => { if (document.activeElement !== input) input.focus({ preventScroll: true }); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
   box.appendChild(input);
   if (!h.locked && f.text) {
     const eye = document.createElement('button');
@@ -467,7 +473,7 @@ function setupInkCanvas(view) {
   };
 
   view.ink.addEventListener('pointerdown', (e) => {
-    if (!['pen', 'marker', 'eraser'].includes(state.tool)) return;
+    if (!['pen', 'marker', 'eraser'].includes(state.tool) || pinch) return;
     e.preventDefault();
     view.ink.setPointerCapture(e.pointerId);
     pushUndo(view);
@@ -501,6 +507,17 @@ function setupInkCanvas(view) {
   };
   view.ink.addEventListener('pointerup', end);
   view.ink.addEventListener('pointercancel', end);
+  // A second finger means a pinch, not drawing: take back what the fingers just drew.
+  view.cancelStrokes = () => {
+    if (!active.size) return;
+    for (const stroke of active.values()) {
+      const i = view.strokes.indexOf(stroke);
+      if (i >= 0) view.strokes.splice(i, 1);
+    }
+    active.clear();
+    drawInk(view);
+    saveInk(view);
+  };
 }
 
 function requestDraw(view) {
@@ -591,7 +608,7 @@ function clearPages() {
 // ---------------------------------------------------------------------------
 let drag = null;
 stage.addEventListener('pointerdown', (e) => {
-  if (state.tool !== 'hand' || e.target.closest('.hotspot, .answer')) return;
+  if (state.tool !== 'hand' || pinch || e.target.closest('.hotspot, .answer')) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sl: stage.scrollLeft, st: stage.scrollTop };
   stage.setPointerCapture(e.pointerId);
   if (state.zoom > 1) stage.classList.add('panning');
@@ -612,6 +629,59 @@ stage.addEventListener('pointerup', (e) => {
   stage.classList.remove('panning');
 });
 stage.addEventListener('pointercancel', () => { drag = null; stage.classList.remove('panning'); });
+
+// ---------------------------------------------------------------------------
+// Pinch with two fingers to zoom (in any tool). The page is stretched while the fingers move,
+// then drawn sharp at the new size when they let go.
+// ---------------------------------------------------------------------------
+const touches = new Map();
+let pinch = null;
+const mid = () => { const [a, b] = [...touches.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+stage.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size !== 2 || pinch) return;
+  for (const v of state.pageViews) if (v.cancelStrokes) v.cancelStrokes();
+  if (drag) { drag = null; stage.classList.remove('panning'); }
+  const m = mid();
+  const r = spreadEl.getBoundingClientRect();
+  pinch = { m0: m, fx: (m.x - r.left) / r.width, fy: (m.y - r.top) / r.height, zoom: state.zoom, ratio: 1, m };
+  spreadEl.style.transformOrigin = `${pinch.fx * spreadEl.offsetWidth}px ${pinch.fy * spreadEl.offsetHeight}px`;
+  reader.classList.add('pinching');
+}, true);
+window.addEventListener('pointermove', (e) => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!pinch || touches.size < 2) return;
+  const m = mid();
+  const z = Math.max(1, Math.min(5, pinch.zoom * (m.d / pinch.m0.d)));
+  pinch.ratio = z / pinch.zoom;
+  pinch.m = m;
+  spreadEl.style.transform = `translate(${m.x - pinch.m0.x}px, ${m.y - pinch.m0.y}px) scale(${pinch.ratio})`;
+}, true);
+const touchEnd = async (e) => {
+  if (!touches.delete(e.pointerId) || !pinch || touches.size >= 2) return;
+  const p = pinch;
+  pinch = null;
+  reader.classList.remove('pinching');
+  state.zoom = Math.max(1, Math.min(5, p.zoom * p.ratio));
+  await show(state.page, true);
+  spreadEl.style.transform = '';
+  // Keep the spot that was between the fingers under the fingers.
+  const r = spreadEl.getBoundingClientRect();
+  stage.scrollLeft += r.left + p.fx * r.width - p.m.x;
+  stage.scrollTop += r.top + p.fy * r.height - p.m.y;
+};
+window.addEventListener('pointerup', touchEnd, true);
+window.addEventListener('pointercancel', touchEnd, true);
+// A laptop trackpad pinch (and Ctrl + mouse wheel) zooms too.
+stage.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  clearTimeout(stage.wheelTimer);
+  stage.wheelZoom = (stage.wheelZoom || state.zoom) * Math.exp(-e.deltaY / 200);
+  stage.wheelTimer = setTimeout(() => { setZoom(stage.wheelZoom); stage.wheelZoom = 0; }, 120);
+}, { passive: false });
 
 // ---------------------------------------------------------------------------
 // Spotlight and screen cover
@@ -689,6 +759,10 @@ const TOOL_GROUPS = {
     ['magnify', 'magnify', 'Magnifier', 'A magnifying lens you can move around'],
   ],
   more: [
+    ['clear', 'trash', 'Clear page', 'Clear the drawings on this page'],
+    ['zoomIn', 'zoomIn', 'Bigger', 'Zoom in (or pinch with two fingers)'],
+    ['zoomOut', 'zoomOut', 'Smaller', 'Zoom out (or pinch with two fingers)'],
+    ['boxes', 'answers', 'Typing boxes', 'Show or hide the boxes for typing answers'],
     ['side', 'side', 'Move toolbar', 'Put the toolbar at the bottom, left or right'],
     ['edit', 'pin', 'Edit buttons', 'Add, move or change the play buttons on the pages', 'teacher'],
   ],
@@ -708,15 +782,11 @@ function buildToolbar() {
     toolButton('marker', 'marker', 'Highlight'),
     toolButton('eraser', 'eraser', 'Eraser', 'Eraser: touch a line to remove it'),
     toolButton('undo', 'undo', 'Undo'),
-    toolButton('clear', 'trash', 'Clear', 'Clear the drawings on this page'),
-    '<div class="swatches" id="swatches"></div>',
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="Teach">',
     groupButton('show', 'eye', 'Show', 'Spotlight, cover, focus and magnifier'),
     teacher && hasAnswers ? toolButton('answers', 'answers', 'Answers', 'Show or hide the answers') : '',
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="View">',
-    toolButton('zoomOut', 'zoomOut', 'Smaller'),
     toolButton('fit', 'fit', 'Fit', 'Fit the page to the screen'),
-    toolButton('zoomIn', 'zoomIn', 'Bigger'),
     toolButton('spread', 'spread', 'Pages', 'One page or two pages'),
     toolButton('full', 'full', 'Full', 'Full screen'),
     groupButton('more', 'dots', 'More', 'Toolbar position and more'),
@@ -724,10 +794,6 @@ function buildToolbar() {
   ].join('');
 
   $('toolbar').addEventListener('click', (e) => {
-    const sw = e.target.closest('.swatch');
-    if (sw) { state.color[state.tool] = sw.dataset.color; renderSwatches(); return; }
-    const sz = e.target.closest('.size-btn');
-    if (sz) { state.size[state.tool] = Number(sz.dataset.size); renderSwatches(); return; }
     const g = e.target.closest('.tool-group');
     if (g) { toggleToolPop(g); return; }
     const b = e.target.closest('.tool');
@@ -752,6 +818,7 @@ function runTool(t) {
     case 'spread': toggleSpread(); break;
     case 'full': toggleFullscreen(); break;
     case 'side': setBarSide({ bottom: 'left', left: 'right', right: 'bottom' }[state.bar]); break;
+    case 'boxes': setBoxes(reader.classList.contains('no-boxes')); break;
   }
   setToolActive();
 }
@@ -804,7 +871,8 @@ function toolIsOn(t) {
     || (t === 'cover' && !shade.classList.contains('hidden'))
     || (t === 'answers' && state.showAnswers)
     || (t === 'spread' && state.spread)
-    || (t === 'magnify' && !$('magnifier').classList.contains('hidden'));
+    || (t === 'magnify' && !$('magnifier').classList.contains('hidden'))
+    || (t === 'boxes' && !reader.classList.contains('no-boxes'));
 }
 
 function markPopItems() {
@@ -834,14 +902,46 @@ function setToolActive() {
   markPopItems();
 }
 
+// The colours and sizes float in a small panel next to the Pen or Highlight button, so the toolbar
+// itself does not grow or shift when a pen is picked.
 function renderSwatches() {
-  const el = $('swatches');
-  if (!el) return;
+  let el = $('swatches');
   const t = state.tool;
-  if (t !== 'pen' && t !== 'marker') { el.innerHTML = ''; return; }
+  if (t !== 'pen' && t !== 'marker') { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'swatches';
+    el.className = 'swatches';
+    el.addEventListener('click', (e) => {
+      const sw = e.target.closest('.swatch');
+      if (sw) { state.color[state.tool] = sw.dataset.color; renderSwatches(); return; }
+      const sz = e.target.closest('.size-btn');
+      if (sz) { state.size[state.tool] = Number(sz.dataset.size); renderSwatches(); }
+    });
+    reader.appendChild(el);
+  }
   const colors = t === 'pen' ? PEN_COLORS : MARKER_COLORS;
   el.innerHTML = colors.map((c) => `<button class="swatch ${c === state.color[t] ? 'active' : ''}" style="--c:${c}" data-color="${c}" title="Colour"></button>`).join('')
     + SIZES[t].map((_, i) => `<button class="size-btn ${i === state.size[t] ? 'active' : ''}" data-size="${i}" title="Line size"><i style="width:${6 + i * 6}px;height:${6 + i * 6}px"></i></button>`).join('');
+  placeSwatches();
+}
+function placeSwatches() {
+  const el = $('swatches');
+  const btn = el && document.querySelector(`#toolbar .tool[data-tool="${state.tool}"]`);
+  if (!btn) return;
+  const r = btn.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const clamp = (v, max) => Math.max(8, Math.min(v, max - 8));
+  if (state.bar === 'left') { el.style.left = (r.right + 10) + 'px'; el.style.top = clamp(r.top + r.height / 2 - h / 2, innerHeight - h) + 'px'; }
+  else if (state.bar === 'right') { el.style.left = (r.left - w - 10) + 'px'; el.style.top = clamp(r.top + r.height / 2 - h / 2, innerHeight - h) + 'px'; }
+  else { el.style.left = clamp(r.left + r.width / 2 - w / 2, innerWidth - w) + 'px'; el.style.top = (r.top - h - 10) + 'px'; }
+}
+
+// Typing boxes on the pages can be hidden (More > Typing boxes). Remembered on this smartboard.
+function setBoxes(on) {
+  reader.classList.toggle('no-boxes', !on);
+  try { localStorage.setItem('typing-boxes', on ? '1' : '0'); } catch (e) { /* private mode */ }
+  setToolActive();
 }
 
 function setAnswers(on) {
@@ -872,6 +972,7 @@ function toggleSpread() {
 
 function setBarSide(side) {
   state.bar = side;
+  setTimeout(placeSwatches, 0);
   localStorage.setItem('bar-side', side);
   reader.classList.remove('bar-left', 'bar-right');
   if (side !== 'bottom') reader.classList.add('bar-' + side);
