@@ -6,6 +6,7 @@ const path = require('path');
 process.env.LIBRARY_DIR = path.join(__dirname, '..', 'sample-library');
 process.env.TEACHER_PASSWORD = 'teach';
 process.env.STUDENT_PASSWORD = 'learn';
+process.env.DATA_DIR = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'bookshelf-data-'));
 const app = require('../server');
 
 let base;
@@ -289,4 +290,68 @@ test('Videos are for everyone; Teacher resources are for teachers only', async (
   } finally {
     for (const d of ['_resources', '#deleted']) fs.rmSync(path.join(lib, d), { recursive: true, force: true });
   }
+});
+
+test('each teacher picks their name with a PIN and gets their own saved things', async () => {
+  const teacher = await login('teach');
+  const student = await login('learn');
+  const json = { 'Content-Type': 'application/json' };
+  const call = (cookie, method, url, body) => fetch(base + url, { method, headers: { cookie, ...json }, body: body && JSON.stringify(body) });
+  const cookieOf = (res, name) => (res.headers.getSetCookie() || []).map((c) => c.split(';')[0]).find((c) => c.startsWith(name + '='));
+
+  // No teacher chosen yet: pages are told to ask "Who's teaching?". Students are not asked.
+  let me = await (await call(teacher.cookie, 'GET', '/api/teachers/me/data')).json();
+  assert.strictEqual(me.needTeacher, true);
+  me = await (await call(student.cookie, 'GET', '/api/teachers/me/data')).json();
+  assert.strictEqual(me.teacher, null);
+  assert.ok(!me.needTeacher);
+  assert.strictEqual((await call(student.cookie, 'GET', '/api/teachers')).status, 403);
+
+  // Add two teachers. Adding one also chooses them.
+  assert.strictEqual((await call(teacher.cookie, 'POST', '/api/teachers', { name: 'Ms. Kim', pin: '12a4' })).status, 400);
+  const addKim = await call(teacher.cookie, 'POST', '/api/teachers', { name: 'Ms. Kim', pin: '1234' });
+  assert.strictEqual(addKim.status, 200);
+  const kim = (await addKim.json()).teacher;
+  const kimCookie = `${teacher.cookie}; ${cookieOf(addKim, 'ab_teacher')}`;
+  assert.strictEqual((await call(teacher.cookie, 'POST', '/api/teachers', { name: 'ms. kim', pin: '1111' })).status, 400);
+  const lee = (await (await call(teacher.cookie, 'POST', '/api/teachers', { name: 'Mr. Lee', pin: '5678' })).json()).teacher;
+  const list = await (await call(teacher.cookie, 'GET', '/api/teachers')).json();
+  assert.deepStrictEqual(list.teachers.map((t) => t.name), ['Ms. Kim', 'Mr. Lee']);
+  assert.ok(!JSON.stringify(list).includes('salt'));
+
+  // Kim's things are saved and come back; unknown keys are ignored.
+  const put = await call(kimCookie, 'PUT', '/api/teachers/me/data', { set: { 'recent-books': '[{"id":"sample-book","page":3}]', 'last:sample-book': '3', 'ink:x:1': 'no', evil: 'x' } });
+  assert.strictEqual(put.status, 200);
+  me = await (await call(kimCookie, 'GET', '/api/teachers/me/data')).json();
+  assert.strictEqual(me.teacher.name, 'Ms. Kim');
+  assert.deepStrictEqual(Object.keys(me.data).sort(), ['last:sample-book', 'recent-books']);
+
+  // Lee: a wrong PIN is refused; the right one gives Lee's (empty) things, not Kim's.
+  assert.strictEqual((await call(teacher.cookie, 'POST', `/api/teachers/${lee.id}/select`, { pin: '0000' })).status, 403);
+  const pickLee = await call(teacher.cookie, 'POST', `/api/teachers/${lee.id}/select`, { pin: '5678' });
+  assert.strictEqual(pickLee.status, 200);
+  const leeCookie = `${teacher.cookie}; ${cookieOf(pickLee, 'ab_teacher')}`;
+  me = await (await call(leeCookie, 'GET', '/api/teachers/me/data')).json();
+  assert.deepStrictEqual(me.data, {});
+
+  // A student cannot use a teacher's profile cookie.
+  me = await (await call(`${student.cookie}; ${cookieOf(pickLee, 'ab_teacher')}`, 'GET', '/api/teachers/me/data')).json();
+  assert.strictEqual(me.teacher, null);
+
+  // Change a PIN: needs the PIN now, or the teacher password when it is forgotten.
+  assert.strictEqual((await call(teacher.cookie, 'PATCH', `/api/teachers/${kim.id}`, { pin: '9999', newPin: '4321' })).status, 403);
+  assert.strictEqual((await call(teacher.cookie, 'PATCH', `/api/teachers/${kim.id}`, { password: 'teach', newPin: '4321', name: 'Mrs. Kim' })).status, 200);
+  assert.strictEqual((await call(teacher.cookie, 'POST', `/api/teachers/${kim.id}/select`, { pin: '1234' })).status, 403);
+  assert.strictEqual((await call(teacher.cookie, 'POST', `/api/teachers/${kim.id}/select`, { pin: '4321' })).status, 200);
+
+  // Remove Lee (with Lee's PIN): Lee's things go too.
+  assert.strictEqual((await call(teacher.cookie, 'DELETE', `/api/teachers/${lee.id}`, { pin: '5678' })).status, 200);
+  const after = await (await call(teacher.cookie, 'GET', '/api/teachers')).json();
+  assert.deepStrictEqual(after.teachers.map((t) => t.name), ['Mrs. Kim']);
+  me = await (await call(leeCookie, 'GET', '/api/teachers/me/data')).json();
+  assert.strictEqual(me.needTeacher, true);
+
+  // Logging out forgets the chosen teacher.
+  const out = await call(kimCookie, 'POST', '/api/logout');
+  assert.ok((out.headers.getSetCookie() || []).some((c) => c.startsWith('ab_teacher=;')));
 });

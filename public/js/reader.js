@@ -1695,6 +1695,7 @@ function buildReaderMenu(canManage) {
     'sep',
     canManage && { label: 'Manage books', icon: 'gear', href: '/manage' },
     { label: 'Back to the bookshelf', icon: 'book', href: '/' },
+    ...teacherMenuItems(),
     { label: 'Log out', icon: 'logout', onClick: logout },
   ]);
 }

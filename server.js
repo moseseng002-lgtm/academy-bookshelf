@@ -230,15 +230,15 @@ app.post('/api/login', (req, res) => {
     return res.status(401).json({ error: 'That password is not right.' });
   }
   failedLogins.delete(ip);
-  res.setHeader(
-    'Set-Cookie',
-    `${COOKIE_NAME}=${encodeURIComponent(makeSession(role))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`
-  );
+  res.setHeader('Set-Cookie', [
+    `${COOKIE_NAME}=${encodeURIComponent(makeSession(role))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`,
+    profileCookie(null), // a new login always starts with "Who's teaching?"
+  ]);
   res.json({ role });
 });
 
 app.post('/api/logout', (req, res) => {
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.setHeader('Set-Cookie', [`${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`, profileCookie(null)]);
   res.json({ ok: true });
 });
 
@@ -1059,6 +1059,219 @@ app.use('/vendor/pdfjs', express.static(path.join(pdfjsDir, 'legacy', 'build'), 
 app.use('/vendor/pdfjs/cmaps', express.static(path.join(pdfjsDir, 'cmaps'), { maxAge: '7d' }));
 app.use('/vendor/pdfjs/standard_fonts', express.static(path.join(pdfjsDir, 'standard_fonts'), { maxAge: '7d' }));
 app.use('/vendor/pdfjs/wasm', express.static(path.join(pdfjsDir, 'wasm'), { maxAge: '7d' }));
+
+// ---------------------------------------------------------------------------
+// Teacher profiles: after the teacher password, each teacher taps their name and types a 4-digit PIN.
+// Their own recent books, pages, bookmarks, notes and class lists are kept on this computer, so they
+// follow the teacher to any smartboard. Kept in the library's hidden #data folder (or DATA_DIR).
+// ---------------------------------------------------------------------------
+const PROFILE_COOKIE = 'ab_teacher';
+const PROFILE_COLORS = ['#e8613c', '#1f8a8a', '#5b5bd6', '#c2410c', '#15803d', '#b45309', '#be185d', '#0369a1', '#6d28d9', '#4d7c0f'];
+const PROFILE_DATA_MAX = 2 * 1024 * 1024;
+let dataDir = null;
+async function getDataDir() {
+  if (dataDir) return dataDir;
+  const tries = [process.env.DATA_DIR, path.join(LIBRARY_DIR, '#data'), path.join(__dirname, 'data')].filter(Boolean);
+  for (const dir of tries) {
+    try {
+      await fsp.mkdir(dir, { recursive: true });
+      await fsp.access(dir, fs.constants.W_OK);
+      dataDir = dir;
+      return dir;
+    } catch { /* try the next place */ }
+  }
+  throw new Error('There is no folder where teacher profiles can be saved.');
+}
+async function readJson(file, fallback) {
+  try { return JSON.parse(await fsp.readFile(file, 'utf8')); } catch { return fallback; }
+}
+async function writeJson(file, value) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  await fsp.writeFile(tmp, JSON.stringify(value));
+  await fsp.rename(tmp, file);
+}
+const teachersFile = async () => path.join(await getDataDir(), 'teachers.json');
+const teacherDataFile = async (id) => path.join(await getDataDir(), `teacher-${id}.json`);
+async function loadTeachers() {
+  const list = await readJson(await teachersFile(), []);
+  return Array.isArray(list) ? list : [];
+}
+function hashPin(pin, salt) {
+  return crypto.scryptSync(String(pin), salt, 32).toString('hex');
+}
+const validPin = (pin) => /^\d{4}$/.test(String(pin || ''));
+const publicTeacher = (t) => ({ id: t.id, name: t.name, color: t.color });
+
+function getProfileId(req) {
+  const raw = readCookie(req, PROFILE_COOKIE);
+  if (!raw) return null;
+  const [id, expires, sig] = raw.split('.');
+  if (!id || !expires || !sig || !/^[a-f0-9]{8,16}$/.test(id)) return null;
+  if (!sameText(sig, sign(`p.${id}.${expires}`))) return null;
+  if (Number(expires) < Date.now()) return null;
+  return id;
+}
+function profileCookie(id) {
+  if (!id) return `${PROFILE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  const expires = Date.now() + SESSION_DAYS * 86400000;
+  return `${PROFILE_COOKIE}=${encodeURIComponent(`${id}.${expires}.${sign(`p.${id}.${expires}`)}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
+}
+// The chosen teacher, if the cookie names one that still exists.
+async function currentTeacher(req) {
+  const id = getProfileId(req);
+  if (!id) return null;
+  return (await loadTeachers()).find((t) => t.id === id) || null;
+}
+// A wrong PIN is counted like a wrong password: 10 per address per 10 minutes.
+function checkPin(req, teacher, pin) {
+  const ip = req.ip || 'unknown';
+  if (tooManyTries(ip)) return 'Too many wrong tries. Please wait 10 minutes.';
+  if (!validPin(pin) || !sameText(hashPin(pin, teacher.salt), teacher.pin)) {
+    noteFailedLogin(ip);
+    return 'That PIN is not right.';
+  }
+  return null;
+}
+
+app.get('/api/teachers', requireTeacher, async (req, res) => {
+  try {
+    const list = await loadTeachers();
+    const me = await currentTeacher(req);
+    res.json({ teachers: list.map(publicTeacher), current: me ? publicTeacher(me) : null, siteName: SITE_NAME });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+app.post('/api/teachers', requireTeacher, async (req, res) => {
+  const name = String((req.body && req.body.name) || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const pin = String((req.body && req.body.pin) || '');
+  if (!name) return res.status(400).json({ error: 'Please type a name.' });
+  if (!validPin(pin)) return res.status(400).json({ error: 'The PIN must be 4 numbers.' });
+  try {
+    const list = await loadTeachers();
+    if (list.length >= 60) return res.status(400).json({ error: 'There are already 60 teachers.' });
+    if (list.some((t) => t.name.toLowerCase() === name.toLowerCase())) return res.status(400).json({ error: 'There is already a teacher with this name.' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    const t = { id: crypto.randomBytes(5).toString('hex'), name, color: PROFILE_COLORS[list.length % PROFILE_COLORS.length], salt, pin: hashPin(pin, salt) };
+    list.push(t);
+    await writeJson(await teachersFile(), list);
+    res.setHeader('Set-Cookie', profileCookie(t.id));
+    res.json({ teacher: publicTeacher(t) });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+app.post('/api/teachers/:id/select', requireTeacher, async (req, res) => {
+  const t = (await loadTeachers()).find((x) => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: 'This teacher is not on the list any more.' });
+  const problem = checkPin(req, t, req.body && req.body.pin);
+  if (problem) return res.status(problem.startsWith('Too many') ? 429 : 403).json({ error: problem });
+  failedLogins.delete(req.ip || 'unknown');
+  res.setHeader('Set-Cookie', profileCookie(t.id));
+  res.json({ teacher: publicTeacher(t) });
+});
+
+app.post('/api/teachers/leave', requireTeacher, (req, res) => {
+  res.setHeader('Set-Cookie', profileCookie(null));
+  res.json({ ok: true });
+});
+
+// Change a teacher's name or PIN, or remove them. Needs their PIN, or the teacher password if the PIN is forgotten.
+async function teacherForChange(req, res) {
+  const list = await loadTeachers();
+  const t = list.find((x) => x.id === req.params.id);
+  if (!t) { res.status(404).json({ error: 'This teacher is not on the list any more.' }); return null; }
+  const body = req.body || {};
+  if (body.password) {
+    if (tooManyTries(req.ip || 'unknown')) { res.status(429).json({ error: 'Too many wrong tries. Please wait 10 minutes.' }); return null; }
+    if (!sameText(String(body.password), PASSWORDS.teacher)) {
+      noteFailedLogin(req.ip || 'unknown');
+      res.status(403).json({ error: 'That teacher password is not right.' });
+      return null;
+    }
+  } else {
+    const problem = checkPin(req, t, body.pin);
+    if (problem) { res.status(problem.startsWith('Too many') ? 429 : 403).json({ error: problem }); return null; }
+  }
+  return { list, t };
+}
+
+app.patch('/api/teachers/:id', requireTeacher, async (req, res) => {
+  try {
+    const found = await teacherForChange(req, res);
+    if (!found) return;
+    const { list, t } = found;
+    const body = req.body || {};
+    if (body.name !== undefined) {
+      const name = String(body.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) return res.status(400).json({ error: 'Please type a name.' });
+      if (list.some((x) => x !== t && x.name.toLowerCase() === name.toLowerCase())) return res.status(400).json({ error: 'There is already a teacher with this name.' });
+      t.name = name;
+    }
+    if (body.newPin !== undefined) {
+      if (!validPin(body.newPin)) return res.status(400).json({ error: 'The PIN must be 4 numbers.' });
+      t.salt = crypto.randomBytes(16).toString('hex');
+      t.pin = hashPin(body.newPin, t.salt);
+    }
+    await writeJson(await teachersFile(), list);
+    res.json({ teacher: publicTeacher(t) });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+app.delete('/api/teachers/:id', requireTeacher, async (req, res) => {
+  try {
+    const found = await teacherForChange(req, res);
+    if (!found) return;
+    const { list, t } = found;
+    await writeJson(await teachersFile(), list.filter((x) => x !== t));
+    await fsp.rm(await teacherDataFile(t.id), { force: true });
+    if (getProfileId(req) === t.id) res.setHeader('Set-Cookie', profileCookie(null));
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+
+// The chosen teacher's saved things. Only these kinds of keys are kept.
+const PROFILE_KEY = /^(recent-books|bar-side|shelf-tab|audio-group|notes-hidden|(last|spread|marks|notes|tools|folds):[^\n]{1,300})$/;
+app.get('/api/teachers/me/data', requireLogin, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.role !== 'teacher') return res.json({ role: req.role, teacher: null });
+  try {
+    const list = await loadTeachers();
+    const id = getProfileId(req);
+    const me = id && list.find((t) => t.id === id);
+    if (!me) return res.json({ role: 'teacher', teacher: null, needTeacher: true, teachers: list.length });
+    const data = await readJson(await teacherDataFile(me.id), {});
+    res.json({ role: 'teacher', teacher: publicTeacher(me), data });
+  } catch (err) {
+    // Nowhere to keep profiles (for example a read-only library): carry on without them.
+    res.json({ role: 'teacher', teacher: null, unavailable: true });
+  }
+});
+
+app.put('/api/teachers/me/data', requireTeacher, async (req, res) => {
+  const me = await currentTeacher(req).catch(() => null);
+  if (!me) return res.status(400).json({ error: 'No teacher is chosen.' });
+  const set = (req.body && req.body.set) || {};
+  const remove = (req.body && req.body.remove) || [];
+  try {
+    const file = await teacherDataFile(me.id);
+    const data = await readJson(file, {});
+    for (const [k, v] of Object.entries(set)) if (PROFILE_KEY.test(k) && typeof v === 'string') data[k] = v;
+    for (const k of Array.isArray(remove) ? remove : []) delete data[k];
+    if (JSON.stringify(data).length > PROFILE_DATA_MAX) return res.status(413).json({ error: 'Too much saved for this teacher.' });
+    await writeJson(file, data);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
 
 // The website itself (pages, styles, scripts).
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
