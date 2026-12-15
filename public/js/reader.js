@@ -229,7 +229,10 @@ function fillLayer(view) {
     btn.style.left = Number(h.x) + '%';
     btn.style.top = Number(h.y) + '%';
     btn.title = h.missing ? `Missing file: ${h.file}` : h.title || h.label || type;
-    btn.innerHTML = icon(type === 'answer' ? 'answers' : type) + (h.label ? `<span class="label">${escapeHtml(h.label)}</span>` : '');
+    // Answer buttons are a small eye next to the activity, like the printed book's answer key icon.
+    // Their label (B, Key...) only shows while editing buttons.
+    btn.innerHTML = icon(type === 'answer' ? 'eye' : type) + (h.label ? `<span class="label">${escapeHtml(h.label)}</span>` : '');
+    if (type === 'answer') btn.setAttribute('aria-label', 'Show answers' + (h.label ? ` for ${h.label}` : ''));
     btn.addEventListener('pointerdown', (e) => { if (state.tool === 'edit' && !fieldEdit) startButtonDrag(e, h, btn, view); });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -784,7 +787,7 @@ function buildToolbar() {
     toolButton('undo', 'undo', 'Undo'),
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="Teach">',
     groupButton('show', 'eye', 'Show', 'Spotlight, cover, focus and magnifier'),
-    teacher && hasAnswers ? toolButton('answers', 'answers', 'Answers', 'Show or hide the answers') : '',
+    teacher && hasAnswers ? toolButton('answers', 'answers', 'Answers', 'Show or hide the answer buttons') : '',
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="View">',
     toolButton('fit', 'fit', 'Fit', 'Fit the page to the screen'),
     toolButton('spread', 'spread', 'Pages', 'One page or two pages'),
@@ -944,14 +947,18 @@ function setBoxes(on) {
   setToolActive();
 }
 
+// The Answers tool shows the small eye buttons next to each activity; tapping an eye shows
+// that activity's answers. Turning Answers off hides the eyes and every answer again.
 function setAnswers(on) {
   state.showAnswers = on;
   reader.classList.toggle('show-answers', on);
   if (on) document.querySelectorAll('.answer.off').forEach((a) => a.classList.remove('off'));
-  const onScreen = state.pageViews.map((v) => v.n);
-  for (const h of state.book.hotspots) {
-    if (h.fields && onScreen.includes(Number(h.page))) h.fields.forEach((f) => { f._shown = on; });
-    if (h.lines && onScreen.includes(Number(h.page))) h._linesShown = on;
+  else {
+    for (const h of state.book.hotspots) {
+      if (h.fields) h.fields.forEach((f) => { f._shown = false; });
+      if (h.lines) h._linesShown = false;
+    }
+    $('answerBox').classList.add('hidden');
   }
   refreshLayers();
   setToolActive();
@@ -1426,13 +1433,27 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') { if (state.tool === 'focus' || state.tool === 'note') setTool('hand'); $('drawer').classList.add('hidden'); toggleMagnifier(false); finishFieldEditing(); closeOverlays(); closeVideo(); closeEditor(); closeToolPop(); $('answerBox').classList.add('hidden'); }
 });
 
+// Redraw the pages when the window changes size. On a smartboard the on-screen keyboard
+// shrinks the window as it opens; redrawing then would replace the answer box being typed in,
+// which closes the keyboard again. So while someone is typing, wait until they finish.
 let resizeTimer = null;
+let layoutWaiting = false;
+const typingNow = () => {
+  const a = document.activeElement;
+  return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+};
 const relayout = () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => state.pdf && show(state.page, true), 150);
+  resizeTimer = setTimeout(() => {
+    if (!state.pdf) return;
+    if (typingNow()) { layoutWaiting = true; return; }
+    layoutWaiting = false;
+    show(state.page, true);
+  }, 150);
 };
 window.addEventListener('resize', relayout);
 document.addEventListener('fullscreenchange', relayout);
+document.addEventListener('focusout', () => { if (layoutWaiting) relayout(); });
 
 // The home page shows the books opened last ("Continue where you left off").
 function rememberRecent() {

@@ -93,7 +93,14 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .hotspot { pointer-events: auto; position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: .3em; border: clamp(2px, .4cqw, 3px) solid #fff; border-radius: 999px; padding: clamp(2px, .6cqw, 6px); background: var(--accent); color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.3); font-weight: 700; font-size: clamp(10px, 2.4cqw, 18px); line-height: 1; animation: pop .3s ease-out; }
 .hotspot.video { background: var(--teal); }
 .hotspot.link { background: var(--navy-2); }
-.hotspot.key { background: #2e9e4f; }
+.hotspot.key { background: #2f5bd3; color: #fff; border: clamp(1.5px, .25cqw, 2px) solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); padding: clamp(2px, .35cqw, 4px); gap: .2em; }
+.hotspot.key svg.icon { width: clamp(12px, 2cqw, 24px); height: clamp(12px, 2cqw, 24px); }
+.reader:not(.editing) .hotspot.key .label { display: none; }
+/* The eyes only show after tapping Answers in the toolbar (and always while editing buttons). */
+.reader:not(.show-answers):not(.editing) .hotspot.key { display: none; }
+.reader.editing .hotspot.key .label { font-size: .8em; }
+/* A bigger invisible touch area so the small eye is still easy to hit with a finger. */
+.hotspot.key::after { content: ''; position: absolute; inset: -10px; border-radius: 999px; }
 .reader:not(.editing) .hotspot.writeonly { display: none; }
 .hotspot.missing { background: #9aa0ad; opacity: .75; }
 .hotspot svg.icon { width: clamp(12px, 3cqw, 28px); height: clamp(12px, 3cqw, 28px); }
@@ -219,6 +226,7 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .afield .feye { opacity: .35; }
 .afield:hover .feye, .afield:focus-within .feye { opacity: 1; }
 .afield .feye svg.icon { width: 80%; height: 80%; }
+.reader:not(.show-answers) .afield .feye { display: none; }
 .afield.shown { border-style: solid; border-color: transparent; border-bottom-color: #1e66f5; background: rgba(255,255,255,.6); cursor: pointer; }
 .afield .ftext { flex: 1; padding: 0 .2em; font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--font); color: #d0182b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reader.drawing .afield { pointer-events: none; }
