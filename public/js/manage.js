@@ -11,6 +11,7 @@
     'sep',
     ...classToolItems(),
     'sep',
+    ...teacherMenuItems(),
     { label: 'Log out', icon: 'logout', onClick: logout },
   ]);
 

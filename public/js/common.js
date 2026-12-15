@@ -59,6 +59,104 @@ function icon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 }
 
+// ---------------------------------------------------------------- Teacher profiles
+// Each teacher's own things (recent books, last pages, bookmarks, notes, class lists...) live on the
+// bookshelf computer. On every page the chosen teacher's things are put into this browser first, and
+// any change is sent back, so they follow the teacher to any smartboard. Students are not affected.
+const PROFILE_KEY = /^(recent-books|bar-side|shelf-tab|audio-group|notes-hidden|(last|spread|marks|notes|tools|folds):.+)$/;
+let saveTeacherData = () => Promise.resolve(); // sends the teacher's unsaved changes now
+const teacherProfile = (function () {
+  const path = location.pathname;
+  if (path === '/login' || path === '/who') return null;
+  let info = null;
+  try {
+    // Asked before the page draws anything (on the school network this takes a moment), so the
+    // page never shows another teacher's books first.
+    const x = new XMLHttpRequest();
+    x.open('GET', '/api/teachers/me/data', false);
+    x.send();
+    if (x.status === 200) info = JSON.parse(x.responseText);
+  } catch (e) { /* offline: carry on with what this browser has */ }
+  if (!info) return null;
+  const store = window.localStorage;
+  const keys = () => { const out = []; for (let i = 0; i < store.length; i++) { const k = store.key(i); if (PROFILE_KEY.test(k)) out.push(k); } return out; };
+  const wipe = () => keys().forEach((k) => store.removeItem(k));
+  if (info.needTeacher) {
+    location.replace('/who?next=' + encodeURIComponent(path + location.search + location.hash));
+    throw new Error('Choosing a teacher');
+  }
+  if (!info.teacher) {
+    // A student (or no profiles): if a teacher's things are still here from before, take them away.
+    if (store.getItem('profile-in-use')) { wipe(); store.removeItem('profile-in-use'); store.removeItem('profile-unsaved'); }
+    return null;
+  }
+  const setItem = Storage.prototype.setItem;
+  const removeItem = Storage.prototype.removeItem;
+  // Changes not yet confirmed by the bookshelf computer are kept in this browser too ("journal"),
+  // so a quick move to another page can never lose them or bring back an older copy.
+  const JOURNAL = 'profile-unsaved';
+  const readJournal = () => {
+    try {
+      const j = JSON.parse(store.getItem(JOURNAL));
+      if (j && j.id === info.teacher.id) return j;
+    } catch (e) { /* start afresh */ }
+    return { id: info.teacher.id, set: {}, remove: [] };
+  };
+  let journal = readJournal();
+  const saveJournal = () => setItem.call(store, JOURNAL, JSON.stringify(journal));
+
+  wipe();
+  const data = { ...(info.data || {}) };
+  for (const [k, v] of Object.entries(journal.set)) data[k] = v;
+  for (const k of journal.remove) delete data[k];
+  for (const [k, v] of Object.entries(data)) if (PROFILE_KEY.test(k)) setItem.call(store, k, v);
+  setItem.call(store, 'profile-in-use', info.teacher.id);
+  saveJournal();
+
+  // Send changes back (a moment later, all together).
+  let timer = null;
+  const flush = (leaving) => {
+    clearTimeout(timer);
+    timer = null;
+    if (!Object.keys(journal.set).length && !journal.remove.length) return Promise.resolve();
+    const sent = JSON.parse(JSON.stringify(journal));
+    const body = JSON.stringify({ set: sent.set, remove: sent.remove });
+    return fetch('/api/teachers/me/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, keepalive: leaving && body.length < 60000 })
+      .then((r) => {
+        if (!r.ok) return;
+        journal = readJournal();
+        for (const [k, v] of Object.entries(sent.set)) if (journal.set[k] === v) delete journal.set[k];
+        journal.remove = journal.remove.filter((k) => !sent.remove.includes(k) || k in journal.set);
+        saveJournal();
+      })
+      .catch(() => {});
+  };
+  const later = () => { if (!timer) timer = setTimeout(flush, 800); };
+  Storage.prototype.setItem = function (k, v) {
+    setItem.call(this, k, v);
+    if (this === store && PROFILE_KEY.test(k)) {
+      journal.set[k] = String(v);
+      journal.remove = journal.remove.filter((x) => x !== k);
+      saveJournal();
+      later();
+    }
+  };
+  Storage.prototype.removeItem = function (k) {
+    removeItem.call(this, k);
+    if (this === store && PROFILE_KEY.test(k)) {
+      delete journal.set[k];
+      if (!journal.remove.includes(k)) journal.remove.push(k);
+      saveJournal();
+      later();
+    }
+  };
+  addEventListener('pagehide', () => flush(true));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(true); });
+  if (journal.remove.length || Object.keys(journal.set).length) later();
+  saveTeacherData = () => flush(false);
+  return info.teacher;
+})();
+
 function escapeHtml(text) {
   return String(text == null ? '' : text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
@@ -76,7 +174,14 @@ async function api(url, options) {
 }
 
 async function logout() {
+  await saveTeacherData().catch(() => {});
   await fetch('/api/logout', { method: 'POST' });
+  try {
+    const store = window.localStorage;
+    for (let i = store.length - 1; i >= 0; i--) { const k = store.key(i); if (PROFILE_KEY.test(k)) store.removeItem(k); }
+    store.removeItem('profile-in-use');
+    store.removeItem('profile-unsaved');
+  } catch (e) { /* private mode */ }
   location.href = '/login';
 }
 
@@ -207,8 +312,20 @@ function pageMenu(data) {
     manage && 'sep',
     ...classToolItems(),
     'sep',
+    ...teacherMenuItems(),
     { label: 'Log out', icon: 'logout', onClick: logout },
   ]);
+}
+
+// "Switch teacher (Name)" for the Menu, when teacher profiles are in use.
+function teacherMenuItems() {
+  if (!teacherProfile) return [];
+  return [{ label: `Switch teacher (${teacherProfile.name})`, icon: 'people', onClick: switchTeacher }];
+}
+async function switchTeacher() {
+  await saveTeacherData().catch(() => {});
+  await fetch('/api/teachers/leave', { method: 'POST' }).catch(() => {});
+  location.href = '/who?next=' + encodeURIComponent(location.pathname + location.search);
 }
 
 // Upload files one after another, each with its own progress bar. urlFor(file) gives the address.

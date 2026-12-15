@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who's teaching?</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="login-page who-page">
+  <div class="login-card who-card">
+    <div class="logo" id="logo"></div>
+
+    <!-- 1. Pick your name -->
+    <section id="pickView">
+      <h1>Who's teaching?</h1>
+      <p>Tap your name. Your recent books, pages, bookmarks, notes and class lists will be here.</p>
+      <div class="who-grid" id="grid"></div>
+      <button class="link-btn" id="logoutBtn" type="button">Log out</button>
+    </section>
+
+    <!-- 2. Type your PIN -->
+    <section id="pinView" class="hidden">
+      <div class="who-avatar big" id="pinAvatar"></div>
+      <h1 id="pinName"></h1>
+      <p>Type your 4-number PIN</p>
+      <div class="pin-dots" id="pinDots"><i></i><i></i><i></i><i></i></div>
+      <div class="error" id="pinError"></div>
+      <div class="pin-pad" id="pinPad"></div>
+      <div class="who-links">
+        <button class="link-btn" id="pinBack" type="button">Not me</button>
+        <button class="link-btn" id="pinEdit" type="button">Change my name or PIN</button>
+        <button class="link-btn" id="pinForgot" type="button">Forgot my PIN</button>
+      </div>
+    </section>
+
+    <!-- 3. Add a teacher / change a teacher -->
+    <section id="formView" class="hidden">
+      <h1 id="formTitle">Add a teacher</h1>
+      <p id="formHelp">Type your name and choose a 4-number PIN that only you know.</p>
+      <form id="form" class="who-form">
+        <label class="field" id="oldPinField">Your PIN now<input id="oldPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
+        <label class="field hidden" id="passwordField">The teacher password<input id="password" type="password" autocomplete="off"></label>
+        <label class="field">Name<input id="name" maxlength="40" autocomplete="off" placeholder="For example: Ms. Kim"></label>
+        <label class="field"><span id="newPinLabel">PIN (4 numbers)</span><input id="newPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
+        <label class="field">The same PIN again<input id="newPin2" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
+        <div class="error" id="formError"></div>
+        <button class="btn" type="submit" id="formSave">Save</button>
+        <div class="who-links">
+          <button class="link-btn" id="formBack" type="button">Back</button>
+          <button class="link-btn danger hidden" id="formRemove" type="button">Remove this teacher</button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <script src="/js/common.js"></script>
+  <script src="/js/who.js"></script>
+</body>
+</html>

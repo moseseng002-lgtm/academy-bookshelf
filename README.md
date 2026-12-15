@@ -243,6 +243,12 @@ choose the PDF, and tap **Add book**. You can add the sound and video files at t
 folder at once. **Menu > Manage books** lists every book. There you can change a book's title, shelf and level, add more
 files, or delete it. A deleted book is moved into a hidden `#deleted` folder in the library, so it can be brought back.
 
+**Teachers' own profiles:** after the teacher password, the bookshelf asks **Who's teaching?** Each teacher taps
+their name and types their 4-number PIN (the first time, tap **Add a teacher**). Each teacher's recent books, last pages,
+bookmarks, sticky notes and class lists are saved on the bookshelf computer, so they follow that teacher to any smartboard.
+**Menu > Switch teacher** changes teacher without logging out. **Forgot my PIN** sets a new one with the teacher password.
+Profiles are kept in the library's hidden `#data` folder (or the folder named by `DATA_DIR`). Students are not asked.
+
 **Drop books here:** at the top of **Manage books** there is a big box. Drag one or more book folders from your
 computer and drop them in it (or tap **Choose a folder**). You can also drop a zip file, or one PDF together with its
 sound and video files. Each book's PDF, book.json, cover, and audio and video folders are added just like a zip.
