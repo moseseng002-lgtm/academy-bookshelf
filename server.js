@@ -1014,6 +1014,23 @@ async function bookAudio(side) {
   return out;
 }
 
+// The Tests page: the files in the Tests folder, and any Teacher resources file with "test" (or 시험)
+// in its name, such as "ODBC6 Tests and Review Answer Keys.pdf". Those stay in Teacher resources too.
+const TEST_NAME = /(?<![a-z])(tests?|quiz(zes)?)(?![a-z])|시험/i;
+async function listTests(side) {
+  const groups = new Map();
+  const add = (group, items) => {
+    if (!items.length) return;
+    if (!groups.has(group)) groups.set(group, []);
+    const list = groups.get(group);
+    for (const it of items) if (!list.some((x) => x.title === it.title && x.ext === it.ext)) list.push(it);
+  };
+  for (const g of await listArea('tests', side)) add(g.group, g.items.map((it) => ({ ...it, area: 'tests' })));
+  for (const g of await listArea('teacher', side)) add(g.group, g.items.filter((it) => TEST_NAME.test(it.title)).map((it) => ({ ...it, area: 'teacher' })));
+  return [...groups].map(([group, items]) => ({ group, items: items.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })) }))
+    .sort((a, b) => a.group.localeCompare(b.group, undefined, { numeric: true }));
+}
+
 app.get('/api/resources', requireLogin, async (req, res) => {
   const teacher = req.role === 'teacher';
   const side = reqSide(req);
@@ -1025,7 +1042,7 @@ app.get('/api/resources', requireLogin, async (req, res) => {
     videos: [...(await listArea('videos', side)), ...(await bookVideos(side))],
     audio: [...(await listArea('audio', side)), ...(await bookAudio(side))],
     teacher: teacher ? await listArea('teacher', side) : [],
-    tests: teacher ? await listArea('tests', side) : [],
+    tests: teacher ? await listTests(side) : [],
   });
 });
 
