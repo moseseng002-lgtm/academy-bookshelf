@@ -11,12 +11,49 @@ menuBtn.innerHTML = icon('menu') + '<span>Menu</span>';
 const buildShelfMenu = (manage) => pageMenu({ canManage: manage });
 let canManage = false;
 let shelfTab = localStorage.getItem('shelf-tab') || 'All';
-const tabsEl = document.createElement('div');
-tabsEl.className = 'shelf-tabs';
-shelvesEl.parentNode.insertBefore(tabsEl, shelvesEl);
+// Under the top bar: the shelf filter pills, how many books are shown, and covers / list.
+const toolbarEl = document.createElement('div');
+toolbarEl.className = 'shelf-toolbar hidden';
+toolbarEl.innerHTML = `
+  <div class="shelf-tabs" role="toolbar" aria-label="Shelves"></div>
+  <div class="toolbar-right">
+    <span class="result-count" aria-live="polite"></span>
+    <div class="seg-toggle" role="group" aria-label="Shelf view">
+      <button type="button" data-view="grid" title="Show covers" aria-label="Show covers">${icon('grid')}</button>
+      <button type="button" data-view="list" title="Show as a list" aria-label="Show as a list">${icon('list')}</button>
+    </div>
+  </div>`;
+const tabsEl = toolbarEl.querySelector('.shelf-tabs');
+const countEl = toolbarEl.querySelector('.result-count');
+shelvesEl.parentNode.insertBefore(toolbarEl, shelvesEl);
 const recentEl = document.createElement('div');
 recentEl.className = 'recent-wrap';
-shelvesEl.parentNode.insertBefore(recentEl, tabsEl);
+shelvesEl.parentNode.insertBefore(recentEl, toolbarEl);
+
+// Covers or list, and the book size, are kept on this smartboard (Display settings).
+function paintView() {
+  const view = UI.getPref('shelf-view');
+  shelvesEl.classList.toggle('view-list', view === 'list');
+  toolbarEl.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+}
+toolbarEl.querySelector('.seg-toggle').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view]');
+  if (b && b.dataset.view !== UI.getPref('shelf-view')) UI.setPref('shelf-view', b.dataset.view);
+});
+document.addEventListener('ui-pref', (e) => {
+  if (e.detail.name === 'shelf-view') { paintView(); render(searchEl.value, true); }
+});
+UI.addSetting({ name: 'shelf-view', title: 'Books on the shelf', options: [['grid', 'Covers', icon('grid')], ['list', 'List', icon('list')]] });
+UI.addSetting({ name: 'book-size', title: 'Book size', help: 'Large covers and titles are easier to see from the back of the room.', options: [['normal', 'Normal', icon('book')], ['large', 'Large', icon('zoomIn')]] });
+paintView();
+
+// A thin line under the toolbar once the page scrolls under it
+if ('IntersectionObserver' in window) {
+  const sentinel = document.createElement('div');
+  sentinel.setAttribute('aria-hidden', 'true');
+  toolbarEl.before(sentinel);
+  new IntersectionObserver(([e]) => toolbarEl.classList.toggle('stuck', !e.isIntersecting), { rootMargin: `-${parseInt(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h'), 10) || 72}px 0px 0px 0px` }).observe(sentinel);
+}
 
 // One tab for each shelf, plus "All books". With only one shelf, the tabs are the levels instead.
 const tabKey = (b) => (new Set(books.map((x) => x.shelf)).size > 1 ? b.shelf : b.level || 'Other');
@@ -24,8 +61,9 @@ function renderTabs() {
   const names = [...new Set(books.map(tabKey))];
   if (!names.includes(shelfTab)) shelfTab = 'All';
   tabsEl.classList.toggle('hidden', names.length < 2);
+  toolbarEl.classList.toggle('hidden', !books.length);
   const count = (n) => (n === 'All' ? books.length : books.filter((b) => tabKey(b) === n).length);
-  tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}">${n === 'All' ? 'All books' : escapeHtml(n)} <small>${count(n)}</small></button>`).join('');
+  tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}" aria-pressed="${n === shelfTab}">${n === 'All' ? 'All books' : escapeHtml(n)} <small>${count(n)}</small></button>`).join('');
 }
 tabsEl.addEventListener('click', (e) => {
   const b = e.target.closest('.shelf-tab');
@@ -33,29 +71,38 @@ tabsEl.addEventListener('click', (e) => {
   shelfTab = b.dataset.shelf;
   localStorage.setItem('shelf-tab', shelfTab);
   renderTabs();
-  render(searchEl.value);
+  render(searchEl.value, true);
 });
 
 let books = [];
 
-function render(filter) {
+function render(filter, animate) {
   const q = (filter || '').trim().toLowerCase();
   // A search looks through every shelf; otherwise only the chosen tab is shown.
   const shown = books.filter((b) => (q ? `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
+  countEl.textContent = shown.length === 1 ? '1 book' : `${shown.length} books`;
+  shelvesEl.classList.toggle('animate-in', Boolean(animate));
+  shelvesEl.setAttribute('aria-busy', 'false');
   if (!books.length && currentSide() === 'korean') {
-    shelvesEl.innerHTML = canManage
-      ? '<div class="empty">No books on the Korean side yet. <a href="/manage">Add books here</a> (they go on the Korean side).</div>'
-      : '<div class="empty">No books on the Korean side yet.</div>';
+    shelvesEl.innerHTML = emptyState('book', 'No books on the Korean side yet',
+      canManage ? 'Books you add on Manage books go on the Korean side.' : '',
+      canManage ? '<a class="btn" href="/manage">Add books here</a>' : '');
     return;
   }
   if (!books.length) {
     shelvesEl.innerHTML = canManage
-      ? '<div class="empty">No books yet. <a href="/manage#add">Add your first book</a>.</div>'
-      : '<div class="empty">No books yet. Put a folder with a PDF inside the library folder, then refresh this page.</div>';
+      ? emptyState('book', 'No books yet', 'Add your first book and it will show up here.', '<a class="btn" href="/manage#add">Add your first book</a>')
+      : emptyState('book', 'No books yet', 'Put a folder with a PDF inside the library folder, then refresh this page.');
     return;
   }
   if (!shown.length) {
-    shelvesEl.innerHTML = '<div class="empty">No books match your search.</div>';
+    shelvesEl.innerHTML = emptyState('search', 'No books match your search.', 'Try a different word, or clear the search to see every book.', '<button class="btn secondary" type="button" data-clear>Clear search</button>');
+    shelvesEl.querySelector('[data-clear]').addEventListener('click', () => {
+      searchEl.value = '';
+      searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+      searchEl.focus();
+    });
+    recentEl.classList.add('hidden');
     return;
   }
   const groups = new Map();
@@ -65,15 +112,26 @@ function render(filter) {
   }
   shelvesEl.innerHTML = '';
   recentEl.classList.toggle('hidden', Boolean(q));
+  let i = 0;
   for (const [name, list] of groups) {
     const section = document.createElement('section');
     section.className = 'shelf';
-    section.innerHTML = `<h2>${escapeHtml(name)}</h2><div class="shelf-row"></div>`;
+    section.innerHTML = `<h2 class="shelf-head" style="--i:${i}">${escapeHtml(name)} <span class="count">${list.length}</span></h2><div class="shelf-row"></div>`;
     const row = section.querySelector('.shelf-row');
-    for (const b of list) row.appendChild(bookCard(b));
+    for (const b of list) row.appendChild(bookCard(b, i++));
     shelvesEl.appendChild(section);
   }
   if (canManage && !q) shelvesEl.appendChild(addCard());
+}
+
+// A friendly message with an icon, for an empty shelf or a search with no results.
+function emptyState(ic, title, text, action) {
+  return `<div class="empty-state" role="status">
+    <span class="empty-icon">${icon(ic)}</span>
+    <h3>${escapeHtml(title)}</h3>
+    ${text ? `<p>${escapeHtml(text)}</p>` : ''}
+    ${action || ''}
+  </div>`;
 }
 
 // "Continue where you left off": the books opened last on this smartboard.
@@ -135,29 +193,86 @@ function addCard() {
   return a;
 }
 
+function lastVisit(id) {
+  try { return (JSON.parse(localStorage.getItem('recent-books')) || []).find((x) => x.id === id) || null; } catch { return null; }
+}
 function lastPage(id) {
-  try { const r = (JSON.parse(localStorage.getItem('recent-books')) || []).find((x) => x.id === id); return r ? r.page : ''; } catch { return ''; }
+  const r = lastVisit(id);
+  return r ? r.page : '';
+}
+const readerUrl = (b, page) => '/reader?book=' + encodeURIComponent(b.id) + (page ? '&page=' + encodeURIComponent(page) : '');
+
+// A book on the shelf: the cover (with a spine and an "Open" button on hover), title and badges,
+// and an (i) button for the book's details.
+function bookCard(b, i = 0) {
+  const card = document.createElement('article');
+  card.className = 'book-card';
+  card.style.setProperty('--i', i);
+  const page = lastPage(b.id);
+  card.innerHTML = `
+    <a class="book-link" href="${readerUrl(b)}">
+      <div class="book-cover" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
+        ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" loading="lazy">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
+        <span class="cover-overlay" aria-hidden="true"><span class="cover-open">${icon('play')}<span>${page ? 'Continue' : 'Open'}</span></span></span>
+      </div>
+      <div class="book-meta">
+        <div class="book-text">
+          <div class="book-title">${escapeHtml(b.title)}</div>
+          ${b.subtitle ? `<div class="book-sub">${escapeHtml(b.subtitle)}</div>` : ''}
+        </div>
+        <div class="book-badges">${badges(b)}</div>
+      </div>
+    </a>
+    <span class="btn secondary small list-open" aria-hidden="true">${page ? 'Continue' : 'Open'}</span>
+    <button class="book-info" type="button" title="Details" aria-label="Details: ${escapeHtml(b.title)}">${icon('info')}</button>`;
+  card.querySelector('.book-info').addEventListener('click', (e) => { e.preventDefault(); showDetails(b); });
+  card.querySelector('.list-open').addEventListener('click', () => card.querySelector('.book-link').click());
+  card.querySelector('.book-link').addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    card.classList.add('opening');
+  });
+  if (!b.coverUrl) watchForCover(card.querySelector('.book-cover'), b);
+  return card;
 }
 
-function bookCard(b) {
-  const a = document.createElement('a');
-  a.className = 'book-card';
-  a.href = '/reader?book=' + encodeURIComponent(b.id);
-  a.innerHTML = `
-    <div class="book-cover" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
-      ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" loading="lazy">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
-    </div>
-    <div class="book-meta">
-      <div class="book-title">${escapeHtml(b.title)}</div>
-      ${b.subtitle ? `<div class="book-sub">${escapeHtml(b.subtitle)}</div>` : ''}
-      <div class="book-badges">
-        ${b.level ? `<span class="badge">${escapeHtml(b.level)}</span>` : ''}
-        ${lastPage(b.id) ? `<span class="badge plain status" title="Last page you were on">p. ${escapeHtml(lastPage(b.id))}</span>` : ''}
-        ${b.problem ? `<span class="badge warn status" title="${escapeHtml(b.problem)}">Check book.json</span>` : ''}
+// Level, the page you stopped on, and problems with book.json
+function badges(b, withShelf) {
+  const page = lastPage(b.id);
+  return [
+    b.level ? `<span class="badge level">${escapeHtml(b.level)}</span>` : '',
+    withShelf && b.shelf ? `<span class="badge series">${escapeHtml(b.shelf)}</span>` : '',
+    page ? `<span class="badge plain status" title="Last page you were on">p. ${escapeHtml(page)}</span>` : '',
+    b.problem ? `<span class="badge warn status" title="${escapeHtml(b.problem)}">Check book.json</span>` : '',
+  ].join('');
+}
+
+// The (i) button: a drawer with the book's details and ways to open it.
+function showDetails(b) {
+  const visit = lastVisit(b.id);
+  const body = `
+    <div class="detail-top">
+      <div class="book-cover" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
+        ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
       </div>
-    </div>`;
-  if (!b.coverUrl) watchForCover(a.querySelector('.book-cover'), b);
-  return a;
+      <div>
+        <h3>${escapeHtml(b.title)}</h3>
+        ${b.subtitle ? `<p>${escapeHtml(b.subtitle)}</p>` : ''}
+        <div class="book-badges">${badges(b, true)}</div>
+      </div>
+    </div>
+    <dl class="detail-list">
+      <dt>Shelf</dt><dd>${escapeHtml(b.shelf || '')}</dd>
+      ${b.level ? `<dt>Level</dt><dd>${escapeHtml(b.level)}</dd>` : ''}
+      <dt>Last opened</dt><dd>${visit ? `${escapeHtml('Page ' + visit.page)} · ${escapeHtml(timeAgo(visit.t))}` : 'Not opened yet'}</dd>
+    </dl>
+    ${b.problem ? `<div class="callout">${escapeHtml(b.problem)}</div>` : ''}`;
+  const foot = visit
+    ? `<a class="btn" href="${readerUrl(b, visit.page)}"><span class="ic-fill">${icon('play')}</span><span>${escapeHtml('Continue on page ' + visit.page)}</span></a>
+       <a class="btn secondary" href="${readerUrl(b, 1)}">Start from the beginning</a>`
+    : `<a class="btn" href="${readerUrl(b)}">${icon('book')}<span>Open book</span></a>`;
+  const s = UI.sheet({ title: 'Book details', body, foot });
+  const cover = s.body.querySelector('.book-cover');
+  if (!b.coverUrl) makeCover(cover, b);
 }
 
 // No cover picture? Draw page 1 of the PDF instead, when the card scrolls into view.
@@ -184,6 +299,7 @@ async function makeCover(el, b) {
   let dataUrl = null;
   try { dataUrl = localStorage.getItem(key); } catch {}
   if (!dataUrl) {
+    el.classList.add('rendering');
     try {
       const task = pdfjsLib.getDocument({ url: b.pdfUrl, disableAutoFetch: true });
       const pdf = await task.promise;
@@ -199,10 +315,16 @@ async function makeCover(el, b) {
       try { localStorage.setItem(key, dataUrl); } catch {}
     } catch (err) {
       console.warn('Could not draw cover for', b.title, err);
+      el.classList.remove('rendering');
       return;
     }
   }
-  el.innerHTML = `<img src="${dataUrl}" alt="">`;
+  el.classList.remove('rendering');
+  const ph = el.querySelector('.placeholder');
+  const img = document.createElement('img');
+  img.src = dataUrl;
+  img.alt = '';
+  if (ph) ph.replaceWith(img); else el.prepend(img);
 }
 
 searchEl.addEventListener('input', () => render(searchEl.value));
@@ -217,8 +339,9 @@ try {
   sectionNav('books', data.role);
   renderTabs();
   renderRecent();
-  render('');
+  render('', true);
 } catch (err) {
   buildShelfMenu(false);
+  toolbarEl.classList.add('hidden');
   showLoadError(shelvesEl, err);
 }

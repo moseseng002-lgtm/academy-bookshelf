@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bookshelf</title>
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <script>try{var d=document.documentElement;d.dataset.theme=localStorage.getItem('theme')||'light';d.dataset.size=localStorage.getItem('book-size')||'normal'}catch(e){}</script>
 </head>
 <body>
   <header class="topbar">
@@ -13,9 +15,15 @@
     <input class="search" id="search" type="search" placeholder="Find a book">
     <button class="btn secondary" id="menuBtn" type="button"></button>
   </header>
-  <main class="shelf-wrap" id="shelves"><div class="empty loading-state" role="status">Loading books...</div></main>
+  <main class="shelf-wrap" id="shelves" aria-busy="true">
+    <section class="shelf skeleton-shelf" role="status" aria-label="Loading books...">
+      <div class="sk sk-head"></div>
+      <div class="shelf-row"><div class="sk-card"><div class="sk sk-cover"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div><div class="sk-card"><div class="sk sk-cover"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div><div class="sk-card"><div class="sk sk-cover"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div><div class="sk-card"><div class="sk sk-cover"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div><div class="sk-card"><div class="sk sk-cover"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div><div class="sk-card"><div class="sk sk-cover"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div></div></div>
+    </section>
+  </main>
   <script src="/js/i18n.js"></script>
   <script src="/js/common.js"></script>
+  <script src="/js/ui.js"></script>
   <script src="/js/classtools.js"></script>
   <script type="module" src="/js/shelf.js"></script>
 </body>

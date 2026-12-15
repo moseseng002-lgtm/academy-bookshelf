@@ -1,0 +1,185 @@
+// Shared look-and-feel for the bookshelf pages (not the reader):
+// - Display settings: Light, Dark or High contrast, kept on this smartboard.
+// - The top bar: a search box with a magnifier ("/" jumps to it) and a Display button next to Menu.
+// - UI.sheet(): slide-over drawers and centred dialogs, used instead of browser pop-ups.
+// Load after common.js. The theme itself is put on the page by a one-line script in each page's <head>,
+// so the page never flashes white before going dark.
+(function () {
+  'use strict';
+
+  Object.assign(ICONS, {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+    contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    display: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    shelves: '<path d="M4 4v16M20 4v16M4 9h16M4 15h16"/>',
+  });
+
+  // ---------------------------------------------------------------- Preferences (this smartboard only)
+  const PREFS = { theme: ['light', 'dark', 'contrast'], 'book-size': ['normal', 'large'], 'shelf-view': ['grid', 'list'] };
+  function getPref(name) {
+    let v = null;
+    try { v = localStorage.getItem(name); } catch (e) { /* private mode */ }
+    return PREFS[name].includes(v) ? v : PREFS[name][0];
+  }
+  function setPref(name, value) {
+    try { localStorage.setItem(name, value); } catch (e) { /* private mode */ }
+    apply();
+    document.dispatchEvent(new CustomEvent('ui-pref', { detail: { name, value } }));
+  }
+  function apply() {
+    const root = document.documentElement;
+    root.dataset.theme = getPref('theme');
+    root.dataset.size = getPref('book-size');
+  }
+  apply();
+
+  // ---------------------------------------------------------------- Drawers and dialogs
+  // UI.sheet({ title, body, foot, side: true }) shows a slide-over drawer (side) or a centred dialog.
+  // body and foot are HTML strings or elements. Returns { el, body, close }.
+  let openSheets = 0;
+  function sheet({ title, body, foot, side = true, label, onClose } = {}) {
+    const opener = document.activeElement;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'sheet-backdrop';
+    const el = document.createElement('div');
+    el.className = 'sheet ' + (side ? 'side' : 'center');
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', label || title || '');
+    el.tabIndex = -1;
+    el.innerHTML = `
+      <div class="sheet-head"><h2>${escapeHtml(title || '')}</h2>
+        <button class="sheet-close" type="button" title="Close" aria-label="Close">${icon('close')}</button></div>
+      <div class="sheet-body"></div>
+      ${foot ? '<div class="sheet-foot"></div>' : ''}`;
+    const put = (slot, content) => { if (typeof content === 'string') slot.innerHTML = content; else if (content) slot.appendChild(content); };
+    put(el.querySelector('.sheet-body'), body);
+    if (foot) put(el.querySelector('.sheet-foot'), foot);
+    document.body.append(backdrop, el);
+    openSheets++;
+    document.documentElement.style.overflow = 'hidden';
+    requestAnimationFrame(() => requestAnimationFrame(() => { backdrop.classList.add('open'); el.classList.add('open'); }));
+    const first = el.querySelector('.sheet-foot .btn, .sheet-body input:checked, .sheet-body button, .sheet-body a, .sheet-close');
+    setTimeout(() => (first || el).focus({ preventScroll: true }), 60);
+
+    let closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      backdrop.classList.remove('open');
+      el.classList.remove('open');
+      document.removeEventListener('keydown', onKey, true);
+      const done = () => { backdrop.remove(); el.remove(); };
+      el.addEventListener('transitionend', done, { once: true });
+      setTimeout(done, 500);
+      if (--openSheets <= 0) { openSheets = 0; document.documentElement.style.overflow = ''; }
+      if (opener && opener.focus && document.contains(opener)) opener.focus({ preventScroll: true });
+      if (onClose) onClose();
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (e.key !== 'Tab') return;
+      // Keep the keyboard inside the dialog
+      const items = [...el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+      if (!items.length) return;
+      const [a, z] = [items[0], items[items.length - 1]];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    }
+    document.addEventListener('keydown', onKey, true);
+    backdrop.addEventListener('click', close);
+    el.querySelector('.sheet-close').addEventListener('click', close);
+    return { el, body: el.querySelector('.sheet-body'), close };
+  }
+
+  // ---------------------------------------------------------------- Display settings
+  // Pages can add their own settings (the bookshelf adds book size and list view).
+  const extraSettings = [];
+  function choiceGroup(name, options, cls = '') {
+    const current = getPref(name);
+    return `<div class="choice-grid ${cls}" role="radiogroup">${options.map(([value, label, art]) => `
+      <label class="choice"><input type="radio" name="${name}" value="${value}" ${value === current ? 'checked' : ''}>${art}<span>${escapeHtml(label)}</span></label>`).join('')}</div>`;
+  }
+  function openDisplay() {
+    const body = `
+      <section class="setting">
+        <h3>Theme</h3>
+        <p>High contrast is easiest to read on a projector or in a bright room.</p>
+        ${choiceGroup('theme', [
+          ['light', 'Light', '<span class="swatch-preview light"><i></i><b><span></span><span></span></b></span>'],
+          ['dark', 'Dark', '<span class="swatch-preview dark"><i></i><b><span></span><span></span></b></span>'],
+          ['contrast', 'High contrast', '<span class="swatch-preview contrast"><i></i><b><span></span><span></span></b></span>'],
+        ])}
+      </section>
+      ${extraSettings.map((s) => `<section class="setting"><h3>${escapeHtml(s.title)}</h3>${s.help ? `<p>${escapeHtml(s.help)}</p>` : ''}${choiceGroup(s.name, s.options, 'two')}</section>`).join('')}`;
+    const s = sheet({ title: 'Display', body });
+    s.body.addEventListener('change', (e) => {
+      if (e.target.matches('input[type=radio]')) setPref(e.target.name, e.target.value);
+    });
+    return s;
+  }
+
+  // ---------------------------------------------------------------- Top bar
+  function setupTopbar() {
+    const bar = document.querySelector('.topbar');
+    if (!bar) return;
+    // Search box: magnifier icon, and a "/" hint for keyboards
+    const search = bar.querySelector('input.search');
+    if (search && !search.closest('.search-box')) {
+      const box = document.createElement('div');
+      box.className = 'search-box';
+      search.before(box);
+      box.innerHTML = icon('search');
+      box.appendChild(search);
+      box.insertAdjacentHTML('beforeend', '<kbd aria-hidden="true">/</kbd>');
+      search.setAttribute('aria-label', search.getAttribute('placeholder') || 'Search');
+      const mark = () => box.classList.toggle('has-text', Boolean(search.value));
+      search.addEventListener('input', mark);
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+        const t = e.target;
+        if (t.closest && t.closest('input, textarea, select, [contenteditable], .sheet')) return;
+        e.preventDefault();
+        search.focus();
+        search.select();
+      });
+      search.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && search.value) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); }
+      });
+    }
+    // Display button beside Menu
+    const menuBtn = bar.querySelector('#menuBtn');
+    if (menuBtn && !menuBtn.closest('.topbar-actions')) {
+      const actions = document.createElement('div');
+      actions.className = 'topbar-actions';
+      menuBtn.before(actions);
+      const display = document.createElement('button');
+      display.type = 'button';
+      display.id = 'displayBtn';
+      display.className = 'btn secondary icon-only';
+      display.title = 'Display';
+      display.setAttribute('aria-label', 'Display');
+      const paint = () => { display.innerHTML = icon({ light: 'sun', dark: 'moon', contrast: 'contrast' }[getPref('theme')]); };
+      paint();
+      document.addEventListener('ui-pref', paint);
+      display.addEventListener('click', openDisplay);
+      actions.append(display, menuBtn);
+    }
+    // Keep the shelf toolbar just under the top bar, however tall the top bar is
+    const measure = () => document.documentElement.style.setProperty('--topbar-h', bar.offsetHeight + 'px');
+    measure();
+    if ('ResizeObserver' in window) new ResizeObserver(measure).observe(bar);
+  }
+  setupTopbar();
+
+  window.UI = {
+    sheet,
+    getPref,
+    setPref,
+    openDisplay,
+    addSetting: (s) => extraSettings.push(s),
+  };
+})();

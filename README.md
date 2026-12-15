@@ -8,7 +8,9 @@ web browser. Nothing is put on the internet.
 
 **What you can do with it**
 
-- See all books on a bookshelf, grouped by course, with a search box.
+- See all books on a bookshelf, grouped by course, with a search box (press `/` to jump to it), shelf filters, and covers or a list.
+- Tap the (i) on a book for its details: continue where you stopped, or start from the beginning.
+- Display (the sun button at the top): Light, Dark or High contrast, and bigger books for the back of the room. Kept on each smartboard.
 - Open a book as one page or two pages side by side, turn pages with the big arrows, swipe, or the keyboard.
 - Tap the round play buttons on a page to play listening tracks (with slow, normal, fast and repeat) or videos.
 - Write on the page with a pen, mark it with a highlighter, rub lines out, undo, and clear the page.
@@ -560,6 +562,7 @@ The app is deliberately small, with no build step:
 | --- | --- |
 | `server.js` | The web server (Node.js + Express): login, book list, sending files. |
 | `public/` | The website: `index.html` (shelf), `reader.html` (reader), `login.html`, `css/`, `js/`. |
+| `public/css/theme.css`, `public/js/ui.js` | The look of the bookshelf pages: colours for Light, Dark and High contrast, drawers and dialogs, the top bar. The Inter font is in `public/fonts/` (no internet needed). |
 | `public/js/reader.js` | The reader and all smartboard tools. Uses [PDF.js](https://mozilla.github.io/pdf.js/) to draw pages. |
 | `sample-library/` | The sample book. `tools/` has the script that made its PDF. |
 | `test/` | Server tests (`npm test`). |

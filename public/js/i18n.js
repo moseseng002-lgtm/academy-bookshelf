@@ -7,6 +7,18 @@
 
   const KO = {
     // Header, sections and menus
+    // Display settings, book details and the shelf toolbar
+    'Display': '화면', 'Theme': '테마', 'Light': '밝게', 'Dark': '어둡게', 'High contrast': '고대비',
+    'High contrast is easiest to read on a projector or in a bright room.': '프로젝터나 밝은 교실에서는 고대비가 가장 잘 보입니다.',
+    'Books on the shelf': '책장 보기', 'Covers': '표지', 'List': '목록', 'Book size': '책 크기', 'Normal': '보통', 'Large': '크게',
+    'Large covers and titles are easier to see from the back of the room.': '표지와 제목이 크면 교실 뒤에서도 잘 보입니다.',
+    'Show covers': '표지로 보기', 'Show as a list': '목록으로 보기', 'Shelf view': '책장 보기', 'Shelves': '책꽂이',
+    'Book details': '책 정보', 'Open book': '책 열기', 'Start from the beginning': '처음부터 보기', 'Last opened': '마지막으로 연 때',
+    'Not opened yet': '아직 열지 않음', 'Search': '검색', '1 book': '책 1권',
+    'Clear search': '검색 지우기', 'Try a different word, or clear the search to see every book.': '다른 단어로 찾아보거나, 검색을 지우고 모든 책을 보세요.',
+    'No books on the Korean side yet': '한국어 쪽에 아직 책이 없습니다', 'Books you add on Manage books go on the Korean side.': '책 관리에서 추가한 책이 한국어 쪽에 들어갑니다.',
+    'Add books here': '여기에서 책 추가', 'No books yet': '아직 책이 없습니다', 'Add your first book and it will show up here.': '첫 책을 추가하면 여기에 나옵니다.',
+    'Add your first book': '첫 책 추가하기', 'Put a folder with a PDF inside the library folder, then refresh this page.': 'library 폴더에 PDF가 든 폴더를 넣고 이 페이지를 새로 고치세요.',
     'Books': '책', 'Videos': '영상', 'Audio': '오디오', 'Teacher resources': '교사 자료', 'Menu': '메뉴',
     'English': '영어', 'Korean': '한국어', 'English side': '영어', 'Korean side': '한국어',
     'Add a book': '책 추가', 'Manage books': '책 관리', 'Class tools': '수업 도구', 'Log out': '로그아웃',
@@ -197,6 +209,9 @@
     [/^Uploading (.+)$/, '$1 올리는 중'],
     [/^Unit (\d+)$/, '$1단원'],
     [/^p\. (\d+)$/, '$1쪽'],
+    [/^(\d+) books$/, '책 $1권'],
+    [/^Continue on page (\d+)$/, '$1쪽부터 이어서 보기'],
+    [/^Details: (.+)$/, '자세히: $1'],
     [/^For example: (.+)$/, '예: $1'],
     [/^Hello, (.+)$/, '안녕하세요, $1'],
     [/^(\d+) minutes ago$/, '$1분 전'],
