@@ -101,6 +101,8 @@
     $('oldPinField').classList.toggle('hidden', m !== 'edit');
     $('passwordField').classList.toggle('hidden', m !== 'forgot');
     $('name').value = editing ? chosen.name : '';
+    const side = editing ? chosen.side : 'english';
+    document.querySelectorAll('input[name=side]').forEach((r) => { r.checked = r.value === side; });
     $('newPinLabel').textContent = m === 'edit' ? 'New PIN (optional)' : m === 'forgot' ? 'New PIN (4 numbers)' : 'PIN (4 numbers)';
     $('formRemove').classList.toggle('hidden', !editing);
     $('formBack').classList.toggle('hidden', m === 'add' && !teachers.length);
@@ -118,6 +120,7 @@
     const err = $('formError');
     err.textContent = '';
     const name = $('name').value.trim();
+    const side = (document.querySelector('input[name=side]:checked') || {}).value || 'english';
     const pin = $('newPin').value;
     if (!name) { err.textContent = 'Please type a name.'; return; }
     if ((mode !== 'edit' || pin) && !/^\d{4}$/.test(pin)) { err.textContent = 'The PIN must be 4 numbers.'; return; }
@@ -125,11 +128,11 @@
     $('formSave').disabled = true;
     try {
       if (mode === 'add') {
-        await api('/api/teachers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pin }) });
+        await api('/api/teachers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pin, side }) });
         go();
         return;
       }
-      const body = { ...proof(), name };
+      const body = { ...proof(), name, side };
       if (pin) body.newPin = pin;
       await api(`/api/teachers/${encodeURIComponent(chosen.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       // Now open the bookshelf as this teacher.

@@ -42,6 +42,12 @@ function render(filter) {
   const q = (filter || '').trim().toLowerCase();
   // A search looks through every shelf; otherwise only the chosen tab is shown.
   const shown = books.filter((b) => (q ? `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
+  if (!books.length && currentSide() === 'korean') {
+    shelvesEl.innerHTML = canManage
+      ? '<div class="empty">No books on the Korean side yet. <a href="/manage">Add books here</a> (they go on the Korean side).</div>'
+      : '<div class="empty">No books on the Korean side yet.</div>';
+    return;
+  }
   if (!books.length) {
     shelvesEl.innerHTML = canManage
       ? '<div class="empty">No books yet. <a href="/manage#add">Add your first book</a>.</div>'
