@@ -249,6 +249,14 @@ bookmarks, sticky notes and class lists are saved on the bookshelf computer, so 
 **Menu > Switch teacher** changes teacher without logging out. **Forgot my PIN** sets a new one with the teacher password.
 Profiles are kept in the library's hidden `#data` folder (or the folder named by `DATA_DIR`). Students are not asked.
 
+**English side and Korean side:** the header has an **English | Korean** switch. Each side has its own books, videos,
+audio and teacher resources. When a teacher is added, pick **English teacher** or **Korean teacher**, and the bookshelf
+opens on that side for them. Books added while on the Korean side go to the Korean side. To move a book, open
+**Manage books > Details** and change **Side**. Korean videos, audio and resources live in `_resources/korean/`.
+
+**Language button:** menus and buttons are in English. The **한국어** button next to **Menu** switches them to Korean
+(tap **EN** to go back). Each teacher's choice is remembered. Book pages and titles are never changed.
+
 **Drop books here:** at the top of **Manage books** there is a big box. Drag one or more book folders from your
 computer and drop them in it (or tap **Choose a folder**). You can also drop a zip file, or one PDF together with its
 sound and video files. Each book's PDF, book.json, cover, and audio and video folders are added just like a zip.

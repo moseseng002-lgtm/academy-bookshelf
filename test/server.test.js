@@ -355,3 +355,46 @@ test('each teacher picks their name with a PIN and gets their own saved things',
   const out = await call(kimCookie, 'POST', '/api/logout');
   assert.ok((out.headers.getSetCookie() || []).some((c) => c.startsWith('ab_teacher=;')));
 });
+
+test('the English and Korean sides each have their own books and resources', async () => {
+  const fs = require('fs');
+  const lib = process.env.LIBRARY_DIR;
+  const { cookie } = await login('teach');
+  const json = { cookie, 'Content-Type': 'application/json' };
+  let id;
+  try {
+    const made = await fetch(base + '/api/books?side=korean', { method: 'POST', headers: json, body: JSON.stringify({ title: 'Zz Korean Book' }) });
+    assert.strictEqual(made.status, 201);
+    id = (await made.json()).id;
+    const pdf = '%PDF-1.4\n%%EOF\n';
+    assert.strictEqual((await fetch(`${base}/api/books/${encodeURIComponent(id)}/upload?name=k.pdf`, { method: 'PUT', headers: { cookie }, body: pdf })).status, 200);
+    const en = await (await fetch(base + '/api/books', { headers: { cookie } })).json();
+    const ko = await (await fetch(base + '/api/books?side=korean', { headers: { cookie } })).json();
+    assert.ok(!en.books.some((b) => b.id === id));
+    assert.deepStrictEqual(ko.books.map((b) => b.id), [id]);
+    assert.strictEqual(ko.side, 'korean');
+    assert.strictEqual(en.sideCounts.korean, 1);
+    const manageKo = await (await fetch(base + '/api/manage?side=korean', { headers: { cookie } })).json();
+    assert.deepStrictEqual(manageKo.books.map((b) => b.id), [id]);
+
+    // Move it to the English side.
+    await fetch(`${base}/api/books/${encodeURIComponent(id)}`, { method: 'PATCH', headers: json, body: JSON.stringify({ side: 'english' }) });
+    const en2 = await (await fetch(base + '/api/books', { headers: { cookie } })).json();
+    assert.ok(en2.books.some((b) => b.id === id));
+
+    // Resources are kept apart too.
+    const up = await fetch(base + '/api/resources/upload?area=teacher&group=Korean&name=plan.pdf&side=korean', { method: 'PUT', headers: { cookie }, body: pdf });
+    assert.strictEqual(up.status, 200);
+    const url = (await up.json()).url;
+    assert.ok(url.startsWith('/resources-files/korean/teacher/'));
+    assert.strictEqual((await fetch(base + url, { headers: { cookie } })).status, 200);
+    const resKo = await (await fetch(base + '/api/resources?side=korean', { headers: { cookie } })).json();
+    const resEn = await (await fetch(base + '/api/resources', { headers: { cookie } })).json();
+    assert.ok(resKo.teacher.some((g) => g.group === 'Korean'));
+    assert.ok(!resEn.teacher.some((g) => g.group === 'Korean'));
+    assert.ok(!resEn.teacher.some((g) => g.group === 'korean'));
+  } finally {
+    if (id) fs.rmSync(path.join(lib, id), { recursive: true, force: true });
+    for (const d of ['_resources', '#deleted']) fs.rmSync(path.join(lib, d), { recursive: true, force: true });
+  }
+});

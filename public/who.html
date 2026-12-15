@@ -41,6 +41,12 @@
         <label class="field" id="oldPinField">Your PIN now<input id="oldPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
         <label class="field hidden" id="passwordField">The teacher password<input id="password" type="password" autocomplete="off"></label>
         <label class="field">Name<input id="name" maxlength="40" autocomplete="off" placeholder="For example: Ms. Kim"></label>
+        <div class="field" id="sideField"><span>Which side?</span>
+          <div class="side-pick">
+            <label><input type="radio" name="side" value="english" checked> <span>English teacher</span></label>
+            <label><input type="radio" name="side" value="korean"> <span>Korean teacher</span></label>
+          </div>
+        </div>
         <label class="field"><span id="newPinLabel">PIN (4 numbers)</span><input id="newPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
         <label class="field">The same PIN again<input id="newPin2" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label>
         <div class="error" id="formError"></div>
@@ -52,6 +58,7 @@
       </form>
     </section>
   </div>
+  <script src="/js/i18n.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/who.js"></script>
 </body>

@@ -63,7 +63,7 @@ function icon(name) {
 // Each teacher's own things (recent books, last pages, bookmarks, notes, class lists...) live on the
 // bookshelf computer. On every page the chosen teacher's things are put into this browser first, and
 // any change is sent back, so they follow the teacher to any smartboard. Students are not affected.
-const PROFILE_KEY = /^(recent-books|bar-side|shelf-tab|audio-group|notes-hidden|(last|spread|marks|notes|tools|folds):.+)$/;
+const PROFILE_KEY = /^(recent-books|bar-side|shelf-tab|audio-group|notes-hidden|side|lang|(last|spread|marks|notes|tools|folds):.+)$/;
 let saveTeacherData = () => Promise.resolve(); // sends the teacher's unsaved changes now
 const teacherProfile = (function () {
   const path = location.pathname;
@@ -109,6 +109,7 @@ const teacherProfile = (function () {
   const data = { ...(info.data || {}) };
   for (const [k, v] of Object.entries(journal.set)) data[k] = v;
   for (const k of journal.remove) delete data[k];
+  if (!('side' in data) && info.teacher.side) data.side = info.teacher.side; // a new teacher starts on their own side
   for (const [k, v] of Object.entries(data)) if (PROFILE_KEY.test(k)) setItem.call(store, k, v);
   setItem.call(store, 'profile-in-use', info.teacher.id);
   saveJournal();
@@ -162,7 +163,23 @@ function escapeHtml(text) {
 }
 
 // Fetch JSON from our server. If we are not logged in, go to the login page.
+// ---------------------------------------------------------------- The two sides: English and Korean teachers
+// Which side of the bookshelf this smartboard (or teacher) is on. Each side has its own books,
+// videos, audio and teacher resources.
+function currentSide() {
+  try { return localStorage.getItem('side') === 'korean' ? 'korean' : 'english'; } catch (e) { return 'english'; }
+}
+function setSide(side) {
+  try { localStorage.setItem('side', side === 'korean' ? 'korean' : 'english'); } catch (e) { /* private mode */ }
+}
+// Add the side to the addresses that list or add books and resources.
+function withSide(url) {
+  if (!/^\/api\/(books(\?|$)|manage|resources|library\/import)/.test(url) || /[?&]side=/.test(url)) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'side=' + currentSide();
+}
+
 async function api(url, options) {
+  url = withSide(url);
   const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, options));
   if (res.status === 401 && !url.includes('/api/login')) {
     location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
@@ -248,11 +265,22 @@ function sectionNav(active, role) {
     ['audio', '/audio', 'audio', 'Audio'],
     role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher<span class="tab-more"> resources</span>'] : null,
   ].filter(Boolean);
-  const html = items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}"${id === active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
+  const side = currentSide();
+  const html = `<div class="side-switch" role="group" aria-label="Which side of the bookshelf">`
+    + `<button type="button" data-side="english" class="${side === 'english' ? 'active' : ''}" title="English books">English</button>`
+    + `<button type="button" data-side="korean" class="${side === 'korean' ? 'active' : ''}" title="Korean teachers' books">Korean</button></div>`
+    + items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}"${id === active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
   if (nav.innerHTML !== html) nav.innerHTML = html;
   fitTopbar();
   if (!sectionNav.watching) {
     sectionNav.watching = true;
+    nav.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-side]');
+      if (!b || b.dataset.side === currentSide()) return;
+      setSide(b.dataset.side);
+      // Give the teacher's profile a moment to save the choice, then show the other side.
+      saveTeacherData().catch(() => {}).then(() => location.reload());
+    });
     window.addEventListener('resize', fitTopbar);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTopbar);
   }
@@ -342,7 +370,7 @@ async function uploadAll(files, list, urlFor) {
     try {
       await new Promise((resolve, reject) => {
         const x = new XMLHttpRequest();
-        x.open('PUT', urlFor(file));
+        x.open('PUT', withSide(urlFor(file)));
         x.upload.onprogress = (e) => {
           if (!e.lengthComputable) return;
           bar.style.width = Math.round((e.loaded / e.total) * 100) + '%';
@@ -438,3 +466,41 @@ function foldBar(list, which = '.fold-head') {
   bar.dataset.which = which;
   bar.hidden = list.querySelectorAll(which).length < 2;
 }
+
+// ---------------------------------------------------------------- EN / 한국어 button
+// Sits just left of the Menu button. The words change on the next page load (see i18n.js).
+(function addLanguageButton() {
+  const menu = document.getElementById('menuBtn');
+  if (!menu || !window.currentLang) return;
+  const box = document.createElement('div');
+  box.className = 'top-actions';
+  menu.before(box);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'lang-btn no-translate';
+  const ko = window.currentLang() === 'ko';
+  b.textContent = ko ? 'EN' : '한국어';
+  b.title = ko ? 'Show the buttons and menus in English' : '버튼과 메뉴를 한국어로 보기';
+  b.addEventListener('click', () => {
+    const next = ko ? 'en' : 'ko';
+    try { localStorage.setItem('lang', next); } catch (e) { /* private mode */ }
+    saveTeacherData().catch(() => {}).then(() => location.reload());
+  });
+  box.append(b, menu);
+  fitTopbar();
+})();
+
+// The log in and "Who's teaching?" pages have no Menu: the language button sits in the corner.
+(function addCornerLanguageButton() {
+  if (document.getElementById('menuBtn') || !document.body.classList.contains('login-page') || !window.currentLang) return;
+  const ko = window.currentLang() === 'ko';
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'lang-btn corner no-translate';
+  b.textContent = ko ? 'EN' : '한국어';
+  b.addEventListener('click', () => {
+    try { localStorage.setItem('lang', ko ? 'en' : 'ko'); } catch (e) { /* private mode */ }
+    location.reload();
+  });
+  document.body.appendChild(b);
+})();

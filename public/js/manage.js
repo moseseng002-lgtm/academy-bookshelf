@@ -26,7 +26,7 @@
   function sendFile(url, file, onProgress) {
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
-      x.open('PUT', url);
+      x.open('PUT', withSide(url));
       x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
       x.onload = () => {
         let data = {};
@@ -393,6 +393,10 @@
           <label class="field">Shelf<input name="shelf" list="shelfList" maxlength="60" value="${escapeHtml(b.shelf)}"></label>
           <label class="field">Level<input name="level" maxlength="40" value="${escapeHtml(b.level)}"></label>
           <label class="field">Subtitle<input name="subtitle" maxlength="120" value="${escapeHtml(b.subtitle)}"></label>
+          <label class="field">Side<select name="side">
+            <option value="english"${b.side !== 'korean' ? ' selected' : ''}>English books</option>
+            <option value="korean"${b.side === 'korean' ? ' selected' : ''}>Korean teachers' books</option>
+          </select></label>
           <div class="form-actions"><span class="ed-status"></span><button class="btn" type="submit">Save</button></div>
         </form>` });
       if (!p) return;
@@ -465,6 +469,11 @@
   async function loadBooks(keepId, keepHtml) {
     const data = await api('/api/manage');
     books = data.books;
+    const korean = currentSide() === 'korean';
+    $('sideNote').innerHTML = korean
+      ? '<b>Korean side.</b> Books you add here go on the Korean teachers\' side. Tap English at the top to manage the English books.'
+      : '<b>English side.</b> Books you add here go on the English side. Tap Korean at the top to manage the Korean teachers\' books.';
+    $('sideNote').classList.toggle('korean', korean);
     $('readOnly').classList.toggle('hidden', data.writable);
     $('shelfList').innerHTML = data.shelves.map((s) => `<option value="${escapeHtml(s)}">`).join('');
     renderBooks();

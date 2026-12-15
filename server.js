@@ -161,6 +161,7 @@ async function readBookFolder(folder) {
     subtitle: config.subtitle || '',
     shelf: config.shelf || 'Books',
     level: config.level || '',
+    side: config.side === 'korean' ? 'korean' : 'english',
     color: config.color || '',
     order: typeof config.order === 'number' ? config.order : 1000,
     pdf,
@@ -189,6 +190,11 @@ async function listBooks() {
   books.sort((a, b) => a.shelf.localeCompare(b.shelf) || a.order - b.order || a.title.localeCompare(b.title));
   return books;
 }
+
+// The two sides of the bookshelf: the English side and the Korean teachers' side.
+// Each book says which side it is on (book.json "side": "korean"); English is the default.
+const SIDES = ['english', 'korean'];
+const reqSide = (req) => (String((req.query && req.query.side) || (req.body && req.body.side) || '') === 'korean' ? 'korean' : 'english');
 
 function fileUrl(bookId, file) {
   return `/library/${encodeURIComponent(bookId)}/${file.split('/').map(encodeURIComponent).join('/')}`;
@@ -243,11 +249,15 @@ app.post('/api/logout', (req, res) => {
 });
 
 app.get('/api/books', requireLogin, async (req, res) => {
-  const books = await listBooks();
+  const side = reqSide(req);
+  const all = await listBooks();
+  const books = all.filter((b) => b.side === side);
   res.json({
     siteName: SITE_NAME,
     role: req.role,
     canManage: req.role === 'teacher' && (await libraryWritable()),
+    side,
+    sideCounts: Object.fromEntries(SIDES.map((x) => [x, all.filter((b) => b.side === x).length])),
     books: books.map((b) => ({
       id: b.id,
       title: b.title,
@@ -560,6 +570,7 @@ app.get('/api/manage', requireTeacher, async (req, res) => {
       subtitle: (book && book.subtitle) || config.subtitle || '',
       shelf: (book && book.shelf) || config.shelf || 'Books',
       level: (book && book.level) || config.level || '',
+      side: config.side === 'korean' ? 'korean' : 'english',
       hasPdf: Boolean(book),
       coverUrl: book && book.cover ? fileUrl(id, book.cover) : null,
       audio: await countFiles(dir, AUDIO_EXT),
@@ -569,10 +580,14 @@ app.get('/api/manage', requireTeacher, async (req, res) => {
     };
   }));
   books.sort((a, b) => a.shelf.localeCompare(b.shelf) || a.title.localeCompare(b.title));
+  const side = req.query.side ? reqSide(req) : null;
+  const shown = side ? books.filter((b) => b.side === side) : books;
   res.json({
     writable: await libraryWritable(),
-    shelves: [...new Set(books.map((b) => b.shelf))].sort(),
-    books,
+    side,
+    otherSide: side ? books.length - shown.length : 0,
+    shelves: [...new Set(shown.map((b) => b.shelf))].sort(),
+    books: shown,
   });
 });
 
@@ -583,12 +598,15 @@ function bookDetails(body) {
     if (body && body[key] !== undefined) out[key] = text(body[key], max);
   }
   if (body && body.color !== undefined) out.color = /^#[0-9a-f]{3,8}$/i.test(String(body.color)) ? String(body.color) : '';
+  // English is the default side, so only "korean" is written into book.json.
+  if (body && body.side !== undefined) out.side = body.side === 'korean' ? 'korean' : '';
   return out;
 }
 
 // Make a new, empty book folder. The PDF is uploaded next.
 app.post('/api/books', requireTeacher, async (req, res) => {
   const details = bookDetails(req.body);
+  if (details.side === undefined && reqSide(req) === 'korean') details.side = 'korean';
   if (!details.title) return res.status(400).json({ error: 'Please type the book title.' });
   const base = safeName(details.title, 80) || 'New book';
   try {
@@ -597,7 +615,7 @@ app.post('/api/books', requireTeacher, async (req, res) => {
     const dir = path.join(LIBRARY_DIR, id);
     await fsp.mkdir(dir);
     const config = { title: details.title };
-    for (const key of ['subtitle', 'shelf', 'level', 'color']) if (details[key]) config[key] = details[key];
+    for (const key of ['subtitle', 'shelf', 'level', 'color', 'side']) if (details[key]) config[key] = details[key];
     config.hotspots = [];
     await writeConfig(dir, config);
     res.status(201).json({ id });
@@ -765,7 +783,7 @@ function planZip(names, zipName) {
   return [...groups].map(([folder, list]) => ({ folder, files: strip(list) }));
 }
 
-async function importZip(file, zipName) {
+async function importZip(file, zipName, side = '') {
   const zip = await openZip(file);
   try {
     const entries = (await zipEntries(zip)).filter((e) => !/\/$/.test(e.fileName));
@@ -796,7 +814,7 @@ async function importZip(file, zipName) {
       resPlan.get(group).push({ entry, file });
     }
     for (const [group, files] of resPlan) {
-      const dir = path.join(RES_DIR, RES_AREAS.teacher.folder, group);
+      const dir = path.join(resRoot(side), RES_AREAS.teacher.folder, group);
       await fsp.mkdir(dir, { recursive: true });
       let added = 0;
       for (const { entry, file } of files) {
@@ -833,6 +851,11 @@ async function importZip(file, zipName) {
         await extractEntry(zip, entry, target);
         added += 1;
       }
+      // A new book added from the Korean side goes on the Korean side (a book already on the shelf stays where it is).
+      if (side === 'korean' && !existed) {
+        const config = await readConfig(dir).catch(() => ({}));
+        if (config.side !== 'korean') await writeConfig(dir, { ...config, side: 'korean', hotspots: config.hotspots || [] });
+      }
       report.push({ id: folder, files: added, updated: existed });
     }
     return report;
@@ -850,7 +873,7 @@ app.put('/api/library/import', requireTeacher, async (req, res) => {
     await fsp.mkdir(work, { recursive: true });
     tmp = path.join(work, `upload-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.zip`);
     await saveUpload(req, tmp);
-    const books = await importZip(tmp, zipName);
+    const books = await importZip(tmp, zipName, req.query.side === 'korean' ? 'korean' : '');
     if (!books.length) return res.status(400).json({ error: 'No books were found in this zip. Each book needs a folder with a PDF inside.' });
     res.json({ books });
   } catch (err) {
@@ -872,6 +895,8 @@ app.put('/api/library/import', requireTeacher, async (req, res) => {
 //   _resources/teacher/<group>/<file>   worksheets, tests and other files, teachers only
 // The books' own videos (each book's "video" folder) are shown in Videos too.
 const RES_DIR = path.join(LIBRARY_DIR, '_resources');
+// The Korean side keeps its own Videos, Audio and Teacher resources in _resources/korean/<area>/<group>/<file>.
+const resRoot = (side) => (side === 'korean' ? path.join(RES_DIR, 'korean') : RES_DIR);
 const RES_AREAS = {
   videos: { folder: 'videos', ext: VIDEO_EXT, teacherOnly: false },
   audio: { folder: 'audio', ext: AUDIO_EXT, teacherOnly: false },
@@ -882,17 +907,17 @@ const RES_AREAS = {
   },
 };
 
-function resUrl(area, rel) {
-  return `/resources-files/${area}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+function resUrl(area, rel, side) {
+  return `/resources-files/${side === 'korean' ? 'korean/' : ''}${area}/${rel.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 function niceTitle(file) {
   return path.basename(file, path.extname(file)).replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-async function listArea(area) {
+async function listArea(area, side) {
   const conf = RES_AREAS[area];
-  const dir = path.join(RES_DIR, conf.folder);
+  const dir = path.join(resRoot(side), conf.folder);
   const groups = new Map();
   const walk = async (sub, depth) => {
     if (depth > 2) return;
@@ -905,7 +930,7 @@ async function listArea(area) {
         const rel = [...sub, e.name].join('/');
         const stat = await fsp.stat(path.join(dir, ...sub, e.name)).catch(() => null);
         if (!groups.has(group)) groups.set(group, []);
-        groups.get(group).push({ title: niceTitle(e.name), file: rel, url: resUrl(area, rel), ext: path.extname(e.name).slice(1).toLowerCase(), size: stat ? stat.size : 0 });
+        groups.get(group).push({ title: niceTitle(e.name), file: rel, url: resUrl(area, rel, side), ext: path.extname(e.name).slice(1).toLowerCase(), size: stat ? stat.size : 0 });
       }
     }
   };
@@ -915,9 +940,9 @@ async function listArea(area) {
 }
 
 // The videos in each book's own "video" folder (not the read-along videos in its sub-folders).
-async function bookVideos() {
+async function bookVideos(side) {
   const out = [];
-  for (const book of await listBooks()) {
+  for (const book of (await listBooks()).filter((b) => b.side === side)) {
     const dir = path.join(LIBRARY_DIR, book.id, 'video');
     const files = (await fsp.readdir(dir, { withFileTypes: true }).catch(() => []))
       .filter((e) => e.isFile() && !isHiddenName(e.name) && VIDEO_EXT.includes(path.extname(e.name).toLowerCase()))
@@ -942,9 +967,9 @@ async function bookVideos() {
 
 // Every book's sound files, in the order of the book: "audio/Unit_1/Track_1-03_Reading.mp3" becomes
 // { section: "Unit 1 · Who are your family and friends?", number: "1-03", title: "Reading", page: 10 }.
-async function bookAudio() {
+async function bookAudio(side) {
   const out = [];
-  for (const book of await listBooks()) {
+  for (const book of (await listBooks()).filter((b) => b.side === side)) {
     const dir = path.join(LIBRARY_DIR, book.id);
     const files = (await listMedia(dir)).filter((m) => m.type === 'audio' && m.file.startsWith('audio/'));
     if (!files.length) continue;
@@ -976,13 +1001,15 @@ async function bookAudio() {
 
 app.get('/api/resources', requireLogin, async (req, res) => {
   const teacher = req.role === 'teacher';
+  const side = reqSide(req);
   res.json({
     siteName: SITE_NAME,
     role: req.role,
+    side,
     canManage: teacher && (await libraryWritable()),
-    videos: [...(await listArea('videos')), ...(await bookVideos())],
-    audio: [...(await listArea('audio')), ...(await bookAudio())],
-    teacher: teacher ? await listArea('teacher') : [],
+    videos: [...(await listArea('videos', side)), ...(await bookVideos(side))],
+    audio: [...(await listArea('audio', side)), ...(await bookAudio(side))],
+    teacher: teacher ? await listArea('teacher', side) : [],
   });
 });
 
@@ -997,12 +1024,13 @@ app.put('/api/resources/upload', requireTeacher, async (req, res) => {
     return res.status(400).json({ error: want[req.query.area] || 'This kind of file cannot be added here.' });
   }
   const group = safeName(req.query.group || '', 60) || 'Other';
-  const dir = path.join(RES_DIR, conf.folder, group);
+  const side = reqSide(req);
+  const dir = path.join(resRoot(side), conf.folder, group);
   try {
     await fsp.mkdir(dir, { recursive: true });
     const file = uniqueName(dir, name);
     await saveUpload(req, path.join(dir, file));
-    res.json({ file: `${group}/${file}`, url: resUrl(req.query.area, `${group}/${file}`) });
+    res.json({ file: `${group}/${file}`, url: resUrl(req.query.area, `${group}/${file}`, side) });
   } catch (err) {
     if (!res.headersSent) res.status(500).json({ error: explainWriteError(err) });
   }
@@ -1013,7 +1041,7 @@ app.delete('/api/resources', requireTeacher, async (req, res) => {
   const conf = RES_AREAS[req.query.area];
   const rel = safeRelPath(req.query.file);
   if (!conf || !rel) return res.status(400).json({ error: 'Unknown file.' });
-  const from = path.join(RES_DIR, conf.folder, ...rel.split('/'));
+  const from = path.join(resRoot(reqSide(req)), conf.folder, ...rel.split('/'));
   if (!fs.existsSync(from)) return res.status(404).json({ error: 'File not found.' });
   try {
     const bin = path.join(LIBRARY_DIR, '#deleted');
@@ -1026,18 +1054,16 @@ app.delete('/api/resources', requireTeacher, async (req, res) => {
 });
 
 // The files themselves. Teacher resources are for teachers only.
-app.use(
-  '/resources-files/:area',
-  requireLogin,
-  (req, res, next) => {
-    const conf = RES_AREAS[req.params.area];
-    if (!conf) return res.status(404).end();
-    if (conf.teacherOnly && req.role !== 'teacher') return res.status(403).end();
-    const parts = req.path.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
-    if (parts.some((p) => isHiddenName(p))) return res.status(404).end();
-    express.static(path.join(RES_DIR, conf.folder), { dotfiles: 'deny', index: false, fallthrough: false, maxAge: '1h' })(req, res, next);
-  }
-);
+const serveResources = (side) => (req, res, next) => {
+  const conf = RES_AREAS[req.params.area];
+  if (!conf) return res.status(404).end();
+  if (conf.teacherOnly && req.role !== 'teacher') return res.status(403).end();
+  const parts = req.path.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  if (parts.some((p) => isHiddenName(p))) return res.status(404).end();
+  express.static(path.join(resRoot(side), conf.folder), { dotfiles: 'deny', index: false, fallthrough: false, maxAge: '1h' })(req, res, next);
+};
+app.use('/resources-files/korean/:area', requireLogin, serveResources('korean'));
+app.use('/resources-files/:area', requireLogin, serveResources('english'));
 
 // Book files (PDF, audio, video). Supports seeking in audio/video.
 app.use(
@@ -1101,7 +1127,7 @@ function hashPin(pin, salt) {
   return crypto.scryptSync(String(pin), salt, 32).toString('hex');
 }
 const validPin = (pin) => /^\d{4}$/.test(String(pin || ''));
-const publicTeacher = (t) => ({ id: t.id, name: t.name, color: t.color });
+const publicTeacher = (t) => ({ id: t.id, name: t.name, color: t.color, side: t.side === 'korean' ? 'korean' : 'english' });
 
 function getProfileId(req) {
   const raw = readCookie(req, PROFILE_COOKIE);
@@ -1154,7 +1180,8 @@ app.post('/api/teachers', requireTeacher, async (req, res) => {
     if (list.length >= 60) return res.status(400).json({ error: 'There are already 60 teachers.' });
     if (list.some((t) => t.name.toLowerCase() === name.toLowerCase())) return res.status(400).json({ error: 'There is already a teacher with this name.' });
     const salt = crypto.randomBytes(16).toString('hex');
-    const t = { id: crypto.randomBytes(5).toString('hex'), name, color: PROFILE_COLORS[list.length % PROFILE_COLORS.length], salt, pin: hashPin(pin, salt) };
+    const side = req.body && req.body.side === 'korean' ? 'korean' : 'english';
+    const t = { id: crypto.randomBytes(5).toString('hex'), name, side, color: PROFILE_COLORS[list.length % PROFILE_COLORS.length], salt, pin: hashPin(pin, salt) };
     list.push(t);
     await writeJson(await teachersFile(), list);
     res.setHeader('Set-Cookie', profileCookie(t.id));
@@ -1211,6 +1238,7 @@ app.patch('/api/teachers/:id', requireTeacher, async (req, res) => {
       if (list.some((x) => x !== t && x.name.toLowerCase() === name.toLowerCase())) return res.status(400).json({ error: 'There is already a teacher with this name.' });
       t.name = name;
     }
+    if (body.side !== undefined) t.side = body.side === 'korean' ? 'korean' : 'english';
     if (body.newPin !== undefined) {
       if (!validPin(body.newPin)) return res.status(400).json({ error: 'The PIN must be 4 numbers.' });
       t.salt = crypto.randomBytes(16).toString('hex');
@@ -1238,7 +1266,7 @@ app.delete('/api/teachers/:id', requireTeacher, async (req, res) => {
 });
 
 // The chosen teacher's saved things. Only these kinds of keys are kept.
-const PROFILE_KEY = /^(recent-books|bar-side|shelf-tab|audio-group|notes-hidden|(last|spread|marks|notes|tools|folds):[^\n]{1,300})$/;
+const PROFILE_KEY = /^(recent-books|bar-side|shelf-tab|audio-group|notes-hidden|side|lang|(last|spread|marks|notes|tools|folds):[^\n]{1,300})$/;
 app.get('/api/teachers/me/data', requireLogin, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.role !== 'teacher') return res.json({ role: req.role, teacher: null });
