@@ -20,6 +20,20 @@
       On a Windows PC, check that the library folder is not read-only and that this PC can change files in it.
     </div>
 
+    <section class="card drop-card" id="dropCard">
+      <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Drop books here, or choose a folder">
+        <div class="drop-icon" id="dropIcon"></div>
+        <div class="drop-text">
+          <b>Drop books here</b>
+          <span>Drag a book's folder from your computer and drop it in this box. Several book folders at once are fine.
+            You can also drop a zip file, or a PDF together with its sound and video files.</span>
+        </div>
+        <button class="btn secondary" id="dropPick" type="button">Choose a folder</button>
+        <input id="dropFolder" type="file" webkitdirectory multiple hidden>
+      </div>
+      <div class="progress-list" id="dropProgress"></div>
+    </section>
+
     <section class="card" id="add">
       <h2>Add a new book</h2>
       <p class="muted">Choose the book's PDF and give it a title. The sound and video files can be added now or later.</p>

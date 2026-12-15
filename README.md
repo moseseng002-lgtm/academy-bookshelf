@@ -243,6 +243,11 @@ choose the PDF, and tap **Add book**. You can add the sound and video files at t
 folder at once. **Menu > Manage books** lists every book. There you can change a book's title, shelf and level, add more
 files, or delete it. A deleted book is moved into a hidden `#deleted` folder in the library, so it can be brought back.
 
+**Drop books here:** at the top of **Manage books** there is a big box. Drag one or more book folders from your
+computer and drop them in it (or tap **Choose a folder**). You can also drop a zip file, or one PDF together with its
+sound and video files. Each book's PDF, book.json, cover, and audio and video folders are added just like a zip.
+A folder called **Teacher resources** (with one folder per group inside) goes to the Teacher resources page.
+
 **Book zips:** for a ready-made zip, such as *ODBC6 books for the bookshelf.zip*, use **Add books from a zip file** on the
 Manage books page. Every book in the zip is added. A book that is already on the shelf is updated: files with the same name are
 replaced, and the old book.json is kept as book.json.bak.

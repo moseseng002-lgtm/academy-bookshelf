@@ -778,8 +778,35 @@ async function importZip(file, zipName) {
       const clean = safeRelPath(e.fileName);
       if (clean && !byName.has(clean)) byName.set(clean, e);
     }
-    const plan = planZip([...byName.keys()], zipName);
     const report = [];
+    // A folder called "Teacher resources" (anywhere outside a book) goes to the Teacher resources page:
+    // "Teacher resources/ODBC6/Tests.pdf" -> group "ODBC6"; files right inside it go to the group "Other".
+    const resPlan = new Map();
+    for (const name of [...byName.keys()]) {
+      const parts = name.split('/');
+      const at = parts.findIndex((p) => /^teacher[ _-]?resources$/i.test(p));
+      if (at < 0 || at > 1 || parts.length - at < 2) continue;
+      const entry = byName.get(name);
+      byName.delete(name);
+      const rest = parts.slice(at + 1);
+      const group = rest.length > 1 ? safeName(rest[0], 60) : 'Other';
+      const file = safeName(rest[rest.length - 1], 150);
+      if (!group || !file || isHiddenName(file) || !RES_AREAS.teacher.ext.includes(path.extname(file).toLowerCase())) continue;
+      if (!resPlan.has(group)) resPlan.set(group, []);
+      resPlan.get(group).push({ entry, file });
+    }
+    for (const [group, files] of resPlan) {
+      const dir = path.join(RES_DIR, RES_AREAS.teacher.folder, group);
+      await fsp.mkdir(dir, { recursive: true });
+      let added = 0;
+      for (const { entry, file } of files) {
+        if (!entry) continue;
+        await extractEntry(zip, entry, path.join(dir, file));
+        added += 1;
+      }
+      report.push({ id: `Teacher resources: ${group}`, files: added, area: 'teacher' });
+    }
+    const plan = byName.size ? planZip([...byName.keys()], zipName) : [];
     for (const book of plan) {
       const folder = safeName(book.folder, 100);
       if (!folder || isHiddenName(folder)) continue;

@@ -541,3 +541,16 @@ body.has-player { padding-bottom: 150px; }
 .track-book h2.fold-head { margin: 18px 0 6px; }
 .fold-bar { display: flex; gap: 10px; justify-content: flex-end; margin: 6px 0 0; }
 [hidden] { display: none !important; }
+
+/* Drop books here (Manage books) */
+.drop-card { padding: 16px; }
+.drop-zone { display: flex; align-items: center; gap: 20px; padding: 26px 28px; border: 3px dashed #d8cfbd; border-radius: 16px; background: #faf8f3; cursor: pointer; transition: background .15s, border-color .15s; }
+.drop-zone:hover, .drop-zone:focus-visible { border-color: var(--accent); outline: none; }
+body.dragging .drop-zone { border-color: var(--accent); background: #fff3ee; transform: scale(1.01); }
+.drop-zone.busy { opacity: .6; pointer-events: none; }
+.drop-icon { flex: none; width: 64px; height: 64px; border-radius: 16px; background: var(--accent); color: #fff; display: grid; place-items: center; }
+.drop-icon svg.icon { width: 34px; height: 34px; }
+.drop-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.drop-text b { font-size: 22px; }
+.drop-text span { color: var(--muted); font-size: 15px; line-height: 1.4; }
+@media (max-width: 700px) { .drop-zone { flex-direction: column; text-align: center; } }
