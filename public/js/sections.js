@@ -124,7 +124,7 @@
         return;
       }
       try {
-        await api(`/api/resources?area=${area}&file=${encodeURIComponent(it.file)}`, { method: 'DELETE' });
+        await api(`/api/resources?area=${it.area || area}&file=${encodeURIComponent(it.file)}`, { method: 'DELETE' });
         await load();
       } catch (err) {
         b.textContent = err.message;

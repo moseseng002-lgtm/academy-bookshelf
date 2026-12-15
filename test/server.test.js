@@ -235,6 +235,12 @@ test('teachers can add, change and remove books, and add books from a zip', asyn
     const testFile = withTests.tests.find((g) => g.group === 'Zz Tests').items[0];
     assert.strictEqual(testFile.ext, 'pdf');
     assert.strictEqual((await fetch(base + testFile.url, { headers: { cookie } })).status, 200);
+    // Teacher resources files with "test" in the name show on the Tests page too.
+    const zip4 = makeZip({ 'Teacher resources/Zz Mixed/Unit 2 Test.pdf': pdf, 'Teacher resources/Zz Mixed/Latest plan.pdf': pdf });
+    assert.strictEqual((await fetch(base + '/api/library/import?name=mixed.zip', { method: 'PUT', headers: { cookie }, body: zip4 })).status, 200);
+    made.push(path.join('_resources', 'teacher', 'Zz Mixed'));
+    const mixed = (await (await fetch(base + '/api/resources', { headers: { cookie } })).json()).tests.find((g) => g.group === 'Zz Mixed');
+    assert.deepStrictEqual(mixed.items.map((it) => [it.title, it.area]), [['Unit 2 Test', 'teacher']]);
     const pupil = await login('learn');
     assert.strictEqual((await fetch(base + testFile.url, { headers: { cookie: pupil.cookie } })).status, 403);
     assert.strictEqual((await (await fetch(base + '/api/resources', { headers: { cookie: pupil.cookie } })).json()).tests.length, 0);
