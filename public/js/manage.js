@@ -490,7 +490,8 @@
   $('search').addEventListener('input', renderBooks);
   loadBooks().catch((err) => {
     if (err.message === 'Not logged in') return;
-    $('bookList').innerHTML = `<div class="empty">${escapeHtml(err.message === 'Only teachers can change books.' ? 'Only teachers can manage books. Log in with the teacher password.' : err.message)}</div>`;
+    if (err.message === 'Only teachers can change books.') err = new Error('Only teachers can manage books. Log in with the teacher password.');
+    showLoadError($('bookList'), err);
   });
   if (location.hash === '#add') setTimeout(() => $('fTitle').focus(), 100);
 })();

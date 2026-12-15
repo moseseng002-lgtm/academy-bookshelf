@@ -190,6 +190,6 @@
     buildMenu();
   }).catch((err) => {
     buildMenu();
-    if (err.message !== 'Not logged in') $('groups').innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
+    showLoadError($('groups'), err);
   });
 })();

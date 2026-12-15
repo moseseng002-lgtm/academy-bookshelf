@@ -50,7 +50,8 @@ async function start() {
   try {
     data = await api('/api/books/' + encodeURIComponent(bookId));
   } catch (err) {
-    $('loading').textContent = err.message;
+    $('loading').classList.remove('loading-state');
+    showLoadError($('loading'), err);
     return;
   }
   state.book = data.book;
@@ -71,7 +72,8 @@ async function start() {
       wasmUrl: '/vendor/pdfjs/wasm/',
     }).promise;
   } catch (err) {
-    $('loading').textContent = 'Could not open the PDF: ' + err.message;
+    $('loading').classList.remove('loading-state');
+    showLoadError($('loading'), connection.isDown() ? Object.assign(new Error(connection.OFFLINE_MSG), { offline: true }) : new Error('Could not open the PDF: ' + err.message));
     return;
   }
   state.numPages = state.pdf.numPages;

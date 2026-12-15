@@ -165,6 +165,6 @@
   });
 
   load().catch((err) => {
-    if (err.message !== 'Not logged in') { $('grid').innerHTML = `<div class="error">${escapeHtml(err.message)}</div>`; show('pickView'); }
+    if (err.message !== 'Not logged in') { showLoadError($('grid'), err); show('pickView'); }
   });
 })();

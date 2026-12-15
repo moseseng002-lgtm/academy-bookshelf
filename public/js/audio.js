@@ -230,6 +230,6 @@
   }).catch((err) => {
     if (err.data) { setSiteName(err.data.siteName); sectionNav('audio', err.data.role); }
     pageMenu(err.data || null);
-    if (err.message !== 'Not logged in') $('tracks').innerHTML = `<div class="empty">${escapeHtml(err.message)}</div>`;
+    showLoadError($('tracks'), err);
   });
 })();

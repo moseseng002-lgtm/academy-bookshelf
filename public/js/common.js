@@ -189,9 +189,178 @@ function withSide(url) {
   return url + (url.includes('?') ? '&' : '?') + 'side=' + currentSide();
 }
 
+// ---------------------------------------------------------------- Connection to the bookshelf computer
+// The bookshelf runs on a computer on the school network. If that computer is slow, a thin bar
+// shows at the top; if it stops answering, a banner says so and the page keeps trying in the
+// background. When it answers again, anything that failed to load is loaded again by itself.
+const connection = (function () {
+  const SLOW_MS = 600;       // show the busy bar after this long
+  const TIMEOUT_MS = 20000;  // give up on a single request after this long
+  let pending = 0;
+  let busyTimer = null;
+  let down = false;
+  let pingTimer = null;
+  let pingDelay = 2000;
+  const waiters = [];
+  let banner = null;
+
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+  function busy(delta) {
+    pending = Math.max(0, pending + delta);
+    if (pending && !busyTimer) {
+      busyTimer = setTimeout(() => { busyTimer = null; if (pending) document.documentElement.classList.add('net-busy'); }, SLOW_MS);
+    }
+    if (!pending) {
+      clearTimeout(busyTimer); busyTimer = null;
+      document.documentElement.classList.remove('net-busy');
+    }
+  }
+
+  function showBanner(state) {
+    if (!document.body) { document.addEventListener('DOMContentLoaded', () => showBanner(state), { once: true }); return; }
+    if (!banner) {
+      banner = el('div', 'net-banner');
+      banner.setAttribute('role', 'status');
+      banner.setAttribute('aria-live', 'polite');
+      document.body.appendChild(banner);
+    }
+    if (state === 'down') {
+      banner.className = 'net-banner down';
+      banner.innerHTML = '';
+      banner.append(el('span', 'net-dot'), el('span', 'net-text', '<b>Can’t reach the bookshelf computer.</b> <span>Check that it is on and on the network. Trying again...</span>'));
+      const b = el('button', 'net-retry', 'Try now');
+      b.type = 'button';
+      b.addEventListener('click', () => { pingDelay = 2000; ping(); });
+      banner.appendChild(b);
+    } else if (state === 'back') {
+      banner.className = 'net-banner back';
+      banner.innerHTML = '';
+      banner.append(el('span', 'net-dot'), el('span', 'net-text', '<b>Connected again.</b>'));
+      setTimeout(() => { if (!down && banner) banner.classList.add('gone'); }, 2500);
+    }
+  }
+
+  function lost() {
+    if (down) return;
+    down = true;
+    document.documentElement.classList.add('net-down');
+    showBanner('down');
+    pingDelay = 2000;
+    schedulePing();
+  }
+
+  function restored() {
+    if (!down) return;
+    down = false;
+    document.documentElement.classList.remove('net-down');
+    clearTimeout(pingTimer);
+    showBanner('back');
+    waiters.splice(0).forEach((w) => w(true));
+    // Anything that failed to load while the computer was away: load it again now.
+    document.querySelectorAll('[data-reload-on-reconnect]').forEach((e) => e.dispatchEvent(new CustomEvent('reconnect')));
+    window.dispatchEvent(new CustomEvent('bookshelf:reconnected'));
+  }
+
+  function schedulePing() {
+    clearTimeout(pingTimer);
+    pingTimer = setTimeout(ping, pingDelay);
+    pingDelay = Math.min(pingDelay * 2, 15000);
+  }
+
+  async function ping() {
+    clearTimeout(pingTimer);
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 5000);
+    try {
+      const res = await fetch('/healthz', { cache: 'no-store', signal: ctl.signal });
+      if (res.ok) { restored(); return true; }
+    } catch (e) { /* still away */ } finally { clearTimeout(t); }
+    if (down) schedulePing();
+    return false;
+  }
+
+  // Wait (up to ms) for the computer to answer again.
+  function waitForServer(ms) {
+    if (!down) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const done = (ok) => { clearTimeout(t); resolve(ok); };
+      const t = setTimeout(() => { const i = waiters.indexOf(done); if (i >= 0) waiters.splice(i, 1); resolve(false); }, ms);
+      waiters.push(done);
+    });
+  }
+
+  const OFFLINE_MSG = 'Can’t reach the bookshelf computer. Check that it is on, then try again.';
+
+  // fetch() with a time limit, the busy bar, and one automatic retry for reads once the computer is back.
+  async function guardedFetch(url, options = {}) {
+    const method = (options.method || 'GET').toUpperCase();
+    for (let attempt = 0; ; attempt++) {
+      const ctl = new AbortController();
+      if (options.signal) options.signal.addEventListener('abort', () => ctl.abort(), { once: true });
+      const timer = setTimeout(() => ctl.abort('timeout'), TIMEOUT_MS);
+      busy(+1);
+      try {
+        const res = await fetch(url, Object.assign({}, options, { signal: ctl.signal }));
+        if (down) restored();
+        return res;
+      } catch (err) {
+        if (options.signal && options.signal.aborted) throw err; // the page cancelled it on purpose
+        lost();
+        if (method === 'GET' && attempt === 0 && (await waitForServer(60000))) continue;
+        const e = new Error(OFFLINE_MSG);
+        e.offline = true;
+        throw e;
+      } finally {
+        clearTimeout(timer);
+        busy(-1);
+      }
+    }
+  }
+
+  window.addEventListener('offline', lost);
+  window.addEventListener('online', () => { if (down) ping(); });
+  // Notice a dropped connection even when nobody is tapping: check every 30 seconds while the page is showing.
+  setInterval(() => { if (!down && document.visibilityState === 'visible') ping().then((ok) => { if (!ok) lost(); }); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && down) ping(); });
+
+  return { fetch: guardedFetch, lost, restored, isDown: () => down, waitForServer, OFFLINE_MSG };
+})();
+
+// Show "could not load" in place of a list, with a Try again button. If the bookshelf computer
+// was away, the list loads again by itself when it comes back.
+function showLoadError(target, err, retry) {
+  if (!target || (err && err.message === 'Not logged in')) return;
+  target.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'empty load-error';
+  box.setAttribute('role', 'alert');
+  const msg = document.createElement('p');
+  msg.textContent = (err && err.message) || 'Something went wrong';
+  box.appendChild(msg);
+  const again = () => { if (retry) { target.innerHTML = '<div class="empty loading-state" role="status">Loading...</div>'; retry(); } else location.reload(); };
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn secondary';
+  b.textContent = 'Try again';
+  b.addEventListener('click', again);
+  box.appendChild(b);
+  if (err && err.offline) {
+    // Load again by itself when the computer is back, but not over and over if it keeps failing.
+    const auto = () => {
+      let last = 0;
+      try { last = Number(sessionStorage.getItem('auto-retry')) || 0; sessionStorage.setItem('auto-retry', String(Date.now())); } catch (e) { /* private mode */ }
+      if (Date.now() - last > 60000) again();
+    };
+    box.dataset.reloadOnReconnect = '1';
+    box.addEventListener('reconnect', auto, { once: true });
+  }
+  target.appendChild(box);
+}
+
 async function api(url, options) {
   url = withSide(url);
-  const res = await fetch(url, Object.assign({ credentials: 'same-origin' }, options));
+  const res = await connection.fetch(url, Object.assign({ credentials: 'same-origin' }, options));
   if (res.status === 401 && !url.includes('/api/login')) {
     location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
     throw new Error('Not logged in');
