@@ -82,17 +82,25 @@ function recentBooks() {
   try { list = JSON.parse(localStorage.getItem('recent-books')) || []; } catch {}
   return list.map((r) => ({ ...r, book: books.find((b) => b.id === r.id) })).filter((r) => r.book).slice(0, 4);
 }
+// The top of the page: a short greeting, then the books opened last on this smartboard.
 function renderRecent() {
   recentEl.innerHTML = '';
   const recent = recentBooks();
-  if (!recent.length) return;
+  const teacher = typeof teacherProfile !== 'undefined' && teacherProfile ? teacherProfile : null;
   const section = document.createElement('section');
-  section.className = 'recent';
-  section.innerHTML = '<h2>Continue where you left off</h2><div class="recent-row"></div>';
+  section.className = 'recent hero' + (recent.length ? '' : ' hero-empty');
+  section.innerHTML = `
+    <div class="hero-text">
+      ${teacher && teacher.name ? `<p class="hero-eyebrow">${escapeHtml('Hello, ' + teacher.name)}</p>` : ''}
+      <h2 class="hero-title">${recent.length ? 'Continue where you left off' : 'Pick a book to start'}</h2>
+      ${recent.length ? '' : '<p class="hero-sub">The books you open will show up here.</p>'}
+    </div>
+    ${recent.length ? '<div class="recent-row"></div>' : ''}`;
   const row = section.querySelector('.recent-row');
-  for (const r of recent) {
+  if (row) row.style.setProperty('--others', Math.max(1, recent.length - 1));
+  recent.forEach((r, i) => {
     const a = document.createElement('a');
-    a.className = 'recent-card';
+    a.className = 'recent-card' + (i === 0 ? ' featured' : '');
     a.href = '/reader?book=' + encodeURIComponent(r.id);
     a.innerHTML = `
       <div class="recent-cover book-cover" style="${r.book.color ? `--c:${escapeHtml(r.book.color)}` : ''}">
@@ -105,7 +113,7 @@ function renderRecent() {
       </div>`;
     if (!r.book.coverUrl) watchForCover(a.querySelector('.recent-cover'), r.book);
     row.appendChild(a);
-  }
+  });
   recentEl.appendChild(section);
 }
 function timeAgo(t) {
@@ -142,9 +150,11 @@ function bookCard(b) {
     <div class="book-meta">
       <div class="book-title">${escapeHtml(b.title)}</div>
       ${b.subtitle ? `<div class="book-sub">${escapeHtml(b.subtitle)}</div>` : ''}
-      ${b.level ? `<span class="badge">${escapeHtml(b.level)}</span>` : ''}
-      ${lastPage(b.id) ? `<span class="badge plain">p. ${escapeHtml(lastPage(b.id))}</span>` : ''}
-      ${b.problem ? `<span class="badge warn" title="${escapeHtml(b.problem)}">Check book.json</span>` : ''}
+      <div class="book-badges">
+        ${b.level ? `<span class="badge">${escapeHtml(b.level)}</span>` : ''}
+        ${lastPage(b.id) ? `<span class="badge plain status" title="Last page you were on">p. ${escapeHtml(lastPage(b.id))}</span>` : ''}
+        ${b.problem ? `<span class="badge warn status" title="${escapeHtml(b.problem)}">Check book.json</span>` : ''}
+      </div>
     </div>`;
   if (!b.coverUrl) watchForCover(a.querySelector('.book-cover'), b);
   return a;
