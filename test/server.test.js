@@ -216,6 +216,29 @@ test('teachers can add, change and remove books, and add books from a zip', asyn
     const areas = await (await fetch(base + '/api/resources', { headers: { cookie } })).json();
     assert.ok(areas.teacher.some((g) => g.group === 'Zz Group' && g.items.length === 2));
 
+    // A "Tests" folder goes to the Tests page; a book's own "Tests" folder stays with the book.
+    const zip3 = makeZip({
+      'Tests/Zz Tests/Unit 1 test.pdf': pdf,
+      'Tests/Zz Tests/notes.exe': 'nope',
+      'Zz Zip Four/four.pdf': pdf,
+      'Zz Zip Four/Tests/inside.pdf': pdf,
+    });
+    const imp3 = await fetch(base + '/api/library/import?name=tests.zip', { method: 'PUT', headers: { cookie }, body: zip3 });
+    assert.strictEqual(imp3.status, 200);
+    const report3 = (await imp3.json()).books;
+    made.push('Zz Zip Four', path.join('_resources', 'tests', 'Zz Tests'));
+    assert.deepStrictEqual(report3.map((b) => b.id).sort(), ['Tests: Zz Tests', 'Zz Zip Four']);
+    assert.strictEqual(report3.find((b) => b.area === 'tests').files, 1);
+    assert.ok(fs.existsSync(path.join(lib, '_resources', 'tests', 'Zz Tests', 'Unit 1 test.pdf')));
+    assert.ok(!fs.existsSync(path.join(lib, '_resources', 'tests', 'Zz Tests', 'notes.exe')));
+    const withTests = await (await fetch(base + '/api/resources', { headers: { cookie } })).json();
+    const testFile = withTests.tests.find((g) => g.group === 'Zz Tests').items[0];
+    assert.strictEqual(testFile.ext, 'pdf');
+    assert.strictEqual((await fetch(base + testFile.url, { headers: { cookie } })).status, 200);
+    const pupil = await login('learn');
+    assert.strictEqual((await fetch(base + testFile.url, { headers: { cookie: pupil.cookie } })).status, 403);
+    assert.strictEqual((await (await fetch(base + '/api/resources', { headers: { cookie: pupil.cookie } })).json()).tests.length, 0);
+
     const bad = await fetch(base + '/api/library/import?name=x.zip', { method: 'PUT', headers: { cookie }, body: 'not a zip' });
     assert.strictEqual(bad.status, 400);
 

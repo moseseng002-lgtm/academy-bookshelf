@@ -129,7 +129,7 @@
         line.className = 'prog-msg' + (b.skipped ? ' bad' : '');
         line.innerHTML = b.skipped
           ? `<b>${escapeHtml(b.id)}</b>: not added. ${escapeHtml(b.skipped)}`
-          : b.area ? `<b>${escapeHtml(b.id)}</b>: added (${b.files} files). <a href="/resources">Open</a>`
+          : b.area ? `<b>${escapeHtml(b.id)}</b>: added (${b.files} files). <a href="${b.area === 'tests' ? '/tests' : '/resources'}">Open</a>`
             : `<b>${escapeHtml(b.id)}</b>: ${b.updated ? 'updated' : 'added'} (${b.files} files). <a href="/reader?book=${encodeURIComponent(b.id)}">Open</a>`;
         list.appendChild(line);
       }
