@@ -254,8 +254,9 @@ audio and teacher resources. When a teacher is added, pick **English teacher** o
 opens on that side for them. Books added while on the Korean side go to the Korean side. To move a book, open
 **Manage books > Details** and change **Side**. Korean videos, audio and resources live in `_resources/korean/`.
 
-**Language button:** menus and buttons are in English. The **한국어** button next to **Menu** switches them to Korean
-(tap **EN** to go back). Each teacher's choice is remembered. Book pages and titles are never changed.
+**Korean menus:** menus and buttons are in English. **Menu > 한국어로 보기 (Korean)** shows the whole site in Korean,
+and **Menu > English (영어로 보기)** goes back. Korean teachers start in Korean. Each teacher's choice is remembered.
+Book pages, book titles and file names are never changed. The log in and "Who's teaching?" pages have a 한국어 button in the corner.
 
 **Drop books here:** at the top of **Manage books** there is a big box. Drag one or more book folders from your
 computer and drop them in it (or tap **Choose a folder**). You can also drop a zip file, or one PDF together with its

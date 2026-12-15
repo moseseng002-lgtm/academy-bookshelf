@@ -36,6 +36,7 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 6 5"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4a3 3 0 0 0 4 4M16 6h4a3 3 0 0 1-4 4"/><path d="M12 13v4M8 21h8M9 17h6v4H9z"/>',
   board: '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20l2-4M16 20l-2-4M7 9c2-2 3 2 5 0s3-1 5 0"/>',
@@ -110,7 +111,15 @@ const teacherProfile = (function () {
   for (const [k, v] of Object.entries(journal.set)) data[k] = v;
   for (const k of journal.remove) delete data[k];
   if (!('side' in data) && info.teacher.side) data.side = info.teacher.side; // a new teacher starts on their own side
+  if (!('lang' in data) && info.teacher.side === 'korean') data.lang = 'ko'; // Korean teachers start with Korean menus
   for (const [k, v] of Object.entries(data)) if (PROFILE_KEY.test(k)) setItem.call(store, k, v);
+  // The words on this page were set up before this teacher's language was known: if it differs, load again.
+  if (window.currentLang && (data.lang === 'ko' ? 'ko' : 'en') !== window.currentLang()) {
+    setItem.call(store, 'profile-in-use', info.teacher.id);
+    saveJournal();
+    location.reload();
+    throw new Error('Changing language');
+  }
   setItem.call(store, 'profile-in-use', info.teacher.id);
   saveJournal();
 
@@ -266,9 +275,11 @@ function sectionNav(active, role) {
     role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher<span class="tab-more"> resources</span>'] : null,
   ].filter(Boolean);
   const side = currentSide();
+  // These pick which books to show, not the language, so in Korean they say "books" to keep that clear.
+  const sideWords = window.currentLang && currentLang() === 'ko' ? ['영어 책', '한국어 책'] : ['English', 'Korean'];
   const html = `<div class="side-switch" role="group" aria-label="Which side of the bookshelf">`
-    + `<button type="button" data-side="english" class="${side === 'english' ? 'active' : ''}" title="English books">English</button>`
-    + `<button type="button" data-side="korean" class="${side === 'korean' ? 'active' : ''}" title="Korean teachers' books">Korean</button></div>`
+    + `<button type="button" data-side="english" class="${side === 'english' ? 'active' : ''}" title="English books">${sideWords[0]}</button>`
+    + `<button type="button" data-side="korean" class="${side === 'korean' ? 'active' : ''}" title="Korean teachers' books">${sideWords[1]}</button></div>`
     + items.map(([id, href, ic, label]) => `<a href="${href}" class="${id === active ? 'active' : ''}"${id === active ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
   if (nav.innerHTML !== html) nav.innerHTML = html;
   fitTopbar();
@@ -346,9 +357,23 @@ function pageMenu(data) {
 }
 
 // "Switch teacher (Name)" for the Menu, when teacher profiles are in use.
+// It also holds the language choice: 한국어 (Korean menus) or English.
 function teacherMenuItems() {
-  if (!teacherProfile) return [];
-  return [{ label: `Switch teacher (${teacherProfile.name})`, icon: 'people', onClick: switchTeacher }];
+  return [
+    languageMenuItem(),
+    teacherProfile && { label: `Switch teacher (${teacherProfile.name})`, icon: 'people', onClick: switchTeacher },
+  ].filter(Boolean);
+}
+function languageMenuItem() {
+  if (!window.currentLang) return null;
+  const ko = window.currentLang() === 'ko';
+  return {
+    label: ko ? 'English (영어로 보기)' : '한국어로 보기 (Korean)', icon: 'globe',
+    onClick: () => {
+      try { localStorage.setItem('lang', ko ? 'en' : 'ko'); } catch (e) { /* private mode */ }
+      saveTeacherData().catch(() => {}).then(() => location.reload());
+    },
+  };
 }
 async function switchTeacher() {
   await saveTeacherData().catch(() => {});
@@ -466,29 +491,6 @@ function foldBar(list, which = '.fold-head') {
   bar.dataset.which = which;
   bar.hidden = list.querySelectorAll(which).length < 2;
 }
-
-// ---------------------------------------------------------------- EN / 한국어 button
-// Sits just left of the Menu button. The words change on the next page load (see i18n.js).
-(function addLanguageButton() {
-  const menu = document.getElementById('menuBtn');
-  if (!menu || !window.currentLang) return;
-  const box = document.createElement('div');
-  box.className = 'top-actions';
-  menu.before(box);
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'lang-btn no-translate';
-  const ko = window.currentLang() === 'ko';
-  b.textContent = ko ? 'EN' : '한국어';
-  b.title = ko ? 'Show the buttons and menus in English' : '버튼과 메뉴를 한국어로 보기';
-  b.addEventListener('click', () => {
-    const next = ko ? 'en' : 'ko';
-    try { localStorage.setItem('lang', next); } catch (e) { /* private mode */ }
-    saveTeacherData().catch(() => {}).then(() => location.reload());
-  });
-  box.append(b, menu);
-  fitTopbar();
-})();
 
 // The log in and "Who's teaching?" pages have no Menu: the language button sits in the corner.
 (function addCornerLanguageButton() {

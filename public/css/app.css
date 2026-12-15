@@ -587,10 +587,8 @@ body.dragging .drop-zone { border-color: var(--accent); background: #fff3ee; tra
 .side-switch { display: flex; flex: none; background: rgba(255,255,255,.1); border-radius: 99px; padding: 4px; margin-right: clamp(4px, 1vw, 14px); align-self: center; }
 .side-switch button { border: 0; background: transparent; color: rgba(255,255,255,.8); font-weight: 700; font-size: clamp(13px, 1vw, 15px); padding: 8px clamp(10px, 1vw, 14px); border-radius: 99px; min-height: 40px; white-space: nowrap; }
 .side-switch button.active { background: var(--accent); color: #fff; }
-.top-actions { grid-area: menu; justify-self: end; display: flex; align-items: center; gap: 10px; position: relative; }
 .lang-btn { border: 2px solid rgba(255,255,255,.3); background: transparent; color: #fff; font-weight: 700; font-size: 15px; padding: 0 14px; border-radius: 14px; min-height: 50px; white-space: nowrap; }
 .lang-btn:hover { background: rgba(255,255,255,.1); }
-.reader-top .lang-btn { min-height: 44px; }
 .lang-btn.corner { position: fixed; top: 16px; right: 16px; color: var(--navy); border-color: var(--line); background: #fff; }
 @media (max-width: 640px) {
   .topbar .side-switch { margin-right: 4px; }

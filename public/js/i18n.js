@@ -89,6 +89,94 @@
     'Book PDF saved': '책 PDF 저장됨', 'Cover saved': '표지 저장됨', 'Waiting': '대기 중',
   };
 
+  // More of the site: pages, pop-ups, messages and the button editor.
+  Object.assign(KO, {
+    'Reader': '책 보기', 'Audio': '오디오', 'Add': '추가', 'Sound files': '소리 파일',
+    'Position': '재생 위치', 'Continue': '이어서', 'just now': '방금', '1 hour ago': '1시간 전', 'Added': '추가됨', 'Add ...': '추가 ...',
+    'Play': '재생', 'Not logged in': '로그인이 필요합니다', 'Please log in.': '로그인하세요.',
+    'Show the buttons and menus in English': '버튼과 메뉴를 영어로 보기', 'Show the buttons and menus in Korean': '버튼과 메뉴를 한국어로 보기',
+    'Which side of the bookshelf': '어느 책장', 'Teacher resources - ': '교사 자료 - ',
+    'Add your first book': '첫 책 추가하기', 'No books yet.': '아직 책이 없습니다.',
+    'No books yet. Add one above.': '아직 책이 없습니다. 위에서 추가하세요.', 'No books match your search.': '찾는 책이 없습니다.',
+    'No books yet. Put a folder with a PDF inside the library folder, then refresh this page.': '아직 책이 없습니다. PDF가 든 폴더를 라이브러리 폴더에 넣고 이 페이지를 새로 고치세요.',
+    'Add a book with sound files, or add audio above.': '소리 파일이 있는 책을 추가하거나 위에서 오디오를 추가하세요.',
+    "Add some above, or put them in a book's video folder.": '위에서 추가하거나 책의 video 폴더에 넣으세요.',
+    'Add worksheets, tests and other files above.': '학습지, 시험지 등 파일을 위에서 추가하세요.',
+    'This track has a read-along video': '이 트랙에는 따라 읽기 영상이 있습니다', 'Open this page in the book': '책에서 이 페이지 열기',
+    'The bookshelf was updated, but the program is still running the old version. Close the bookshelf window on the PC and start it again, then reload this page.': '책장이 업데이트되었지만 프로그램은 아직 예전 버전으로 실행 중입니다. PC에서 책장 창을 닫고 다시 시작한 뒤 이 페이지를 새로 고치세요.',
+    'Word': '워드', 'PowerPoint': '파워포인트', 'Excel': '엑셀', 'Hangul': '한글', 'Sound': '소리', 'Zip': '압축 파일', 'Text': '텍스트', 'Picture': '그림', 'PDF': 'PDF',
+
+    // Class tools
+    'Go on': '계속', 'New class': '새 반', 'Pick a name': '이름 뽑기', 'No repeats': '중복 없이', 'One name on each line': '한 줄에 한 명씩',
+    'Delete class': '반 삭제', 'Class': '반', 'Class name': '반 이름', 'Add team': '팀 추가', 'Remove team': '팀 빼기',
+    'Reset scores': '점수 초기화', 'Team': '팀', 'Colour': '색', 'Thin': '얇게', 'Medium': '보통', 'Thick': '굵게',
+    'Blank': '빈 칸', 'Lines': '줄', 'Grid': '모눈', '4 lines': '4줄', "Time's up!": '시간 끝!', 'Stop': '멈춤', 'Pause timer': '일시정지',
+
+    // Uploads
+    'The connection was lost during the upload.': '올리는 중에 연결이 끊어졌습니다.', 'Failed': '실패', 'Done!': '완료!',
+    'The upload was interrupted.': '올리기가 중단되었습니다.',
+
+    // Manage books
+    "The bookshelf can't save files in the library folder right now.": '지금은 책장이 라이브러리 폴더에 파일을 저장할 수 없습니다.',
+    'On a Synology NAS with Container Manager, remove': 'Synology NAS의 Container Manager에서는 docker-compose.yml의',
+    'from the': '를', 'volumes': 'volumes',
+    'line in docker-compose.yml and build the project again. On a Windows PC, check that the library folder is not read-only and that this PC can change files in it.': '줄에서 지운 뒤 프로젝트를 다시 빌드하세요. Windows PC에서는 라이브러리 폴더가 읽기 전용이 아닌지, 이 PC가 그 폴더의 파일을 바꿀 수 있는지 확인하세요.',
+    'Use this for ready-made book zips, such as': '이미 만들어진 책 zip 파일에 쓰세요. 예:',
+    '. Each book in the zip is a folder with its PDF, book.json, and audio and video folders. A book that is already on the shelf is updated: its files are replaced by the ones in the zip, and the old book.json is kept as book.json.bak.': '. zip 안의 책마다 PDF, book.json, audio·video 폴더가 든 폴더가 있어야 합니다. 이미 책장에 있는 책은 zip의 파일로 바뀌고, 예전 book.json은 book.json.bak으로 남습니다.',
+    'Drop books here, or choose a folder': '여기에 책을 놓거나 폴더를 고르세요', 'Subtitle': '부제', 'Details': '자세히', 'Add files': '파일 추가',
+    'Or a folder': '또는 폴더', 'No PDF yet': '아직 PDF 없음', 'Check book.json': 'book.json 확인', 'New book': '새 책',
+    'Open it': '책을 열어', 'to add play buttons with the Buttons tool.': '버튼 편집으로 재생 버튼을 넣으세요.', 'The book is on the shelf.': '책이 책장에 들어갔습니다.',
+    'Some files were not saved (see above). You can add them again from the list of books below.': '저장되지 않은 파일이 있습니다(위 참고). 아래 책 목록에서 다시 추가할 수 있습니다.',
+    'No book was found. Each book needs its PDF.': '책을 찾지 못했습니다. 책마다 PDF가 있어야 합니다.',
+    "No book was found in what you dropped. Drop a folder that has the book's PDF in it, or a zip file.": '놓은 것에서 책을 찾지 못했습니다. 책 PDF가 든 폴더나 zip 파일을 놓으세요.',
+    'Several PDFs were dropped without folders. Put each book in its own folder and drop the folders instead.': 'PDF 여러 개가 폴더 없이 놓였습니다. 책마다 폴더를 만들어 폴더를 놓으세요.',
+    'That is too much to add in one go. Drop fewer books at a time.': '한 번에 넣기에 너무 많습니다. 책을 조금씩 나눠서 놓으세요.',
+    "Sound and video files go into the book's audio and video folders. When you choose a folder, its sub-folders are kept (for example": '소리·영상 파일은 책의 audio·video 폴더에 들어갑니다. 폴더를 고르면 안의 폴더가 그대로 유지되고(예:',
+    ') and files with the same name are replaced, so play buttons that were waiting for a file start working. A PDF replaces the book\'s PDF, and a picture becomes the cover.': ') 같은 이름의 파일은 바뀌어서, 파일을 기다리던 재생 버튼이 작동합니다. PDF는 책 PDF를 바꾸고, 그림은 표지가 됩니다.',
+    'Only teachers can manage books. Log in with the teacher password.': '선생님만 책을 관리할 수 있습니다. 교사 비밀번호로 로그인하세요.',
+    'Korean side.': '한국어 책장.', 'English side.': '영어 책장.',
+    "Books you add here go on the Korean teachers' side. Tap English at the top to manage the English books.": '여기에서 추가한 책은 한국어 선생님 책장에 들어갑니다. 영어 책을 관리하려면 위의 영어를 누르세요.',
+    "Books you add here go on the English side. Tap Korean at the top to manage the Korean teachers' books.": '여기에서 추가한 책은 영어 책장에 들어갑니다. 한국어 선생님 책을 관리하려면 위의 한국어를 누르세요.',
+    'updated': '업데이트됨', 'added': '추가됨', 'not added.': '추가 안 됨.',
+
+    // Reader: button editor, answers, notes and the contents drawer
+    'Drag': '끌기', 'New play button': '새 재생 버튼', 'Web link': '웹 링크', 'Upload a sound file from this computer': '이 컴퓨터에서 소리 파일 올리기',
+    'Upload a video from this computer': '이 컴퓨터에서 영상 올리기', 'Answers (only teachers see these)': '정답 (선생님만 보입니다)',
+    'Draw answer boxes on the page': '페이지에 정답 칸 그리기', 'Web address': '웹 주소',
+    'Text on the button (for example a track number like 1.05)': '버튼 글자 (예: 트랙 번호 1.05)', 'Name shown in the player (optional)': '플레이어에 보일 이름 (선택)',
+    'Test': '시험 재생', 'Next box gets:': '다음 칸에 들어갈 정답:', 'Answer in the selected box:': '선택한 칸의 정답:',
+    'New button': '새 버튼', 'Change button': '버튼 바꾸기', 'Choose a file...': '파일을 고르세요...', 'No files yet. Upload one below.': '아직 파일이 없습니다. 아래에서 올리세요.',
+    'No answer boxes yet: the answers show in a box at the bottom.': '아직 정답 칸이 없습니다. 정답은 아래 상자에 보입니다.',
+    'The upload did not work.': '올리기가 되지 않았습니다.', 'The upload did not work. Check the connection and try again.': '올리기가 되지 않았습니다. 연결을 확인하고 다시 해 보세요.',
+    'Choose a file first.': '먼저 파일을 고르세요.', 'Playing... (tap Test again after changing the file)': '재생 중... (파일을 바꾸면 시험 재생을 다시 누르세요)',
+    'Type a web address that starts with https://': 'https:// 로 시작하는 웹 주소를 입력하세요', 'Type the answers first.': '먼저 정답을 입력하세요.',
+    'Choose a file, or upload one.': '파일을 고르거나 올리세요.', 'Drag the box to move it, or its corner to resize it.': '칸을 끌어 옮기고, 모서리를 끌어 크기를 바꾸세요.',
+    'Type the answers first, then draw their boxes.': '정답을 먼저 입력한 뒤 칸을 그리세요.',
+    'Tap the page where a new play button should go. Drag a button to move it. Tap a button to change it.': '새 재생 버튼을 넣을 곳을 누르세요. 버튼을 끌면 옮겨지고, 누르면 바꿀 수 있습니다.',
+    'Drag a box around the activity you want to show big.': '크게 보여 줄 활동을 네모로 감싸세요.', 'in the toolbar to see the whole page again.': '을 누르면 페이지 전체가 다시 보입니다.', 'Tap': '도구 막대에서',
+    'Make smaller or bigger': '작게 또는 크게', 'Delete note': '메모 삭제', 'Type a note': '메모를 쓰세요', 'Delete this box': '이 칸 삭제',
+    'This book has no unit list yet. Use the Pages tab to find a page.': '이 책에는 아직 단원 목록이 없습니다. 페이지 탭에서 찾으세요.',
+    'No bookmarks yet. Tap the bookmark at the top of the screen to keep a page here.': '아직 책갈피가 없습니다. 화면 위의 책갈피를 누르면 여기에 페이지가 저장됩니다.',
+    'This browser is out of space for saving drawings.': '이 브라우저에 그림을 저장할 공간이 부족합니다.', 'Could not open the PDF:': 'PDF를 열 수 없습니다:',
+    'Could not play the audio:': '오디오를 재생할 수 없습니다:', 'Tap for ✓ or ✗': '눌러서 ✓ 또는 ✗', 'Tap to circle': '눌러서 동그라미',
+    'Line size': '선 굵기', 'Track': '트랙', 'Write about you': '자기 소개 쓰기', 'Buttons': '버튼',
+
+    // Teachers
+    'There is already a teacher with this name.': '같은 이름의 선생님이 이미 있습니다.', 'There are already 60 teachers.': '선생님이 이미 60명입니다.',
+    'This teacher is not on the list any more.': '이 선생님은 이제 목록에 없습니다.', 'No teacher is chosen.': '선택된 선생님이 없습니다.',
+    'Too many wrong tries. Please wait 10 minutes.': '틀린 횟수가 너무 많습니다. 10분 뒤에 다시 하세요.', 'That password is not right.': '비밀번호가 맞지 않습니다.',
+    'That teacher password is not right.': '교사 비밀번호가 맞지 않습니다.', 'Too much saved for this teacher.': '이 선생님의 저장 내용이 너무 많습니다.',
+
+    // Server messages
+    'Book not found.': '책을 찾을 수 없습니다.', 'File not found.': '파일을 찾을 수 없습니다.', 'Unknown file.': '알 수 없는 파일입니다.', 'Unknown section.': '알 수 없는 메뉴입니다.',
+    'No books were found in this zip. Each book needs a folder with a PDF inside.': '이 zip에서 책을 찾지 못했습니다. 책마다 PDF가 든 폴더가 있어야 합니다.',
+    'Only teachers can change books.': '선생님만 책을 바꿀 수 있습니다.', 'Please choose a .zip file.': '.zip 파일을 고르세요.',
+    'Please choose a PDF, a picture (JPG or PNG), an MP3 (sound) or an MP4 (video) file.': 'PDF, 그림(JPG, PNG), MP3(소리), MP4(영상) 파일을 고르세요.',
+    'Please type the book title.': '책 제목을 입력하세요.', 'No buttons were sent.': '버튼이 전송되지 않았습니다.',
+    'book.json has a mistake in it, so it was not changed. Fix it first.': 'book.json에 오류가 있어 바꾸지 않았습니다. 먼저 고치세요.',
+    'book.json has a mistake in it. Fix it first.': 'book.json에 오류가 있습니다. 먼저 고치세요.',
+  });
+
   // Text that has a part which changes, such as a name or a number.
   const KO_PATTERNS = [
     [/^Switch teacher \((.+)\)$/, '선생님 바꾸기 ($1)'],
@@ -97,6 +185,41 @@
     [/^Uploading (.+)$/, '$1 올리는 중'],
     [/^Unit (\d+)$/, '$1단원'],
     [/^p\. (\d+)$/, '$1쪽'],
+    [/^For example: (.+)$/, '예: $1'],
+    [/^(\d+) minutes ago$/, '$1분 전'],
+    [/^(\d+) hours ago$/, '$1시간 전'],
+    [/^(\d+) days ago$/, '$1일 전'],
+    [/^Page (.+) · (.+)$/, '$1쪽 · $2'],
+    [/^Page (\S+)$/, '$1쪽'],
+    [/^(\d+) of (\d+) names left$/, '$2명 중 $1명 남음'],
+    [/^Team ([A-Z])$/, '$1팀'],
+    [/^Upload failed \((\d+)\)$/, '올리기 실패 ($1)'],
+    [/^Missing file: (.+)$/, '없는 파일: $1'],
+    [/^This button's file is missing: (.+)\. Tap Buttons in the toolbar, then tap this button to upload or choose the file\.$/, '이 버튼의 파일이 없습니다: $1. 도구 막대의 버튼 편집을 누르고 이 버튼을 눌러 파일을 올리거나 고르세요.'],
+    [/^Answer (\d+)$/, '정답 $1'],
+    [/^Answers (.+)$/, '정답 $1'],
+    [/^(\d+) answer box(?:es)? on the page\.$/, '페이지에 정답 칸 $1개.'],
+    [/^Uploaded (.+)\.$/, '$1 올림.'],
+    [/^Drag on page (\S+) to draw a box over a blank \(or just tap\)\. Then fix the text if needed\.$/, '$1쪽에서 빈칸 위로 끌어 칸을 그리세요(또는 누르기만 해도 됩니다). 필요하면 글자를 고치세요.'],
+    [/^This answer button is on page (\S+)\. Draw its boxes there\.$/, '이 정답 버튼은 $1쪽에 있습니다. 거기에 칸을 그리세요.'],
+    [/^Change (.+)$/, '$1 바꾸기'],
+    [/^New PIN for (.+)$/, '$1 새 PIN'],
+    [/^Tap again to remove (.+) and their saved things$/, '한 번 더 누르면 $1 선생님과 저장된 내용이 삭제됩니다'],
+    [/^(\d+) sound files?$/, '소리 파일 $1개'],
+    [/^(\d+) video files?$/, '영상 파일 $1개'],
+    [/^(\d+) play buttons?$/, '재생 버튼 $1개'],
+    [/^(\d+) other files? (?:was|were) left out \(only PDFs, pictures, sound, video and book\.json are used\)\.$/, '다른 파일 $1개는 빠졌습니다(PDF, 그림, 소리, 영상, book.json만 씁니다).'],
+    [/^: (updated|added) \((\d+) files?\)\.$/, (m, a, n) => `: ${a === 'updated' ? '업데이트됨' : '추가됨'} (파일 ${n}개).`],
+    [/^: added \((\d+) files?\)\.$/, ': 추가됨 (파일 $1개).'],
+    [/^: not added\. (.+)$/, ': 추가 안 됨. $1'],
+    [/^"(.+)" was removed from the shelf\. It is kept in the #deleted folder inside the library, in case you need it back\.$/, '"$1" 책을 책장에서 뺐습니다. 다시 필요할 때를 위해 라이브러리의 #deleted 폴더에 보관됩니다.'],
+    [/^This zip could not be opened: (.+)$/, '이 zip을 열 수 없습니다: $1'],
+    [/^(Audio|Videos|Teacher resources|Who's teaching\?|Manage books|Bookshelf|Log in) - (.+)$/, (m, a, s) => `${KO[a] || a} - ${s}`],
+    [/^(\d+) sound files? · (\d+) videos? · (\d+) buttons?$/, '소리 $1 · 영상 $2 · 버튼 $3'],
+    [/^Unit (\d+) · (.+)$/, '$1단원 · $2'],
+    [/^Level (\S+)$/, '레벨 $1'],
+    [/^(\+?\d+) min$/, '$1분'],
+    [/^([+-]\d+)s$/, '$1초'],
   ];
 
   let lang = 'en';
@@ -111,18 +234,33 @@
   if (lang !== 'ko') return;
 
   function toKo(text) {
-    const key = text.trim();
-    if (!key) return text;
+    const raw = text.trim();
+    if (!raw) return text;
+    // Text written over several lines in the page: treat line breaks and indents as one space.
+    const key = raw.replace(/\s+/g, ' ');
     let out = KO[key];
     if (out === undefined) {
       for (const [re, rep] of KO_PATTERNS) if (re.test(key)) { out = key.replace(re, rep); break; }
     }
+    if (out === undefined) out = bySentence(key);
     if (out === undefined) return text;
-    return text.replace(key, out);
+    return text.replace(raw, out);
+  }
+  function one(k) {
+    if (KO[k] !== undefined) return KO[k];
+    for (const [re, rep] of KO_PATTERNS) if (re.test(k)) return k.replace(re, rep);
+    return undefined;
+  }
+  // Messages made of several sentences put together: translate each sentence.
+  function bySentence(key) {
+    const parts = key.split(/(?<=[.!?])\s+(?=[A-Z"(])/);
+    if (parts.length < 2) return undefined;
+    const done = parts.map(one);
+    return done.every((d) => d !== undefined) ? done.join(' ') : undefined;
   }
 
   // Leave the books themselves (pages, buttons on pages, notes) and anything typed in alone.
-  const SKIP = 'script, style, textarea, input, select, [contenteditable], .page, .hotspot, .note, .no-translate, .ct-name';
+  const SKIP = 'script, style, textarea, input, [contenteditable], .page, .hotspot, .note, .no-translate, .ct-name';
   const ATTRS = ['title', 'placeholder', 'aria-label'];
   // Search boxes and other fields still get their hint text (placeholder) translated.
   const SKIP_ALL = '.page, .hotspot, .note, .no-translate, .ct-name';
@@ -130,7 +268,7 @@
   function fixElement(el) {
     if (!el.closest) return;
     if (el.closest(SKIP_ALL)) return;
-    if (el.closest(SKIP) && !el.matches('input, textarea, select')) return;
+    if (el.closest(SKIP) && !el.matches('input, textarea')) return;
     for (const a of ATTRS) {
       const v = el.getAttribute && el.getAttribute(a);
       if (v) { const k = toKo(v); if (k !== v) el.setAttribute(a, k); }
@@ -171,5 +309,9 @@
   };
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start);
-  if (document.title) document.title = toKo(document.title);
+  // Page titles (the browser tab) change after the page loads, so keep them in Korean too.
+  const fixTitle = () => { const k = toKo(document.title); if (k !== document.title) document.title = k; };
+  fixTitle();
+  const titleEl = document.querySelector('title');
+  if (titleEl) new MutationObserver(fixTitle).observe(titleEl, { childList: true, characterData: true, subtree: true });
 })();
