@@ -1629,7 +1629,7 @@ function setupSwitch() {
   const btn = $('switchBtn');
   const short = /workbook/i.test(other.title) ? 'Workbook' : /student/i.test(other.title) ? 'Student Book' : other.title;
   btn.innerHTML = icon('swap') + `<span>${escapeHtml(short)}</span>`;
-  btn.title = `Open ${other.title}`;
+  btn.title = window.currentLang && currentLang() === 'ko' ? `${other.title} 열기` : `Open ${other.title}`;
   btn.classList.remove('hidden');
   btn.addEventListener('click', () => {
     const u = unitFor(state.book, state.page);
