@@ -178,22 +178,27 @@ Ask whoever looks after the network to give this PC a **fixed IP address**, so t
 
 **The toolbar**
 
-The toolbar has three groups: drawing tools, teaching tools and view tools. The pen colours and line sizes only appear while Pen or Highlight is picked. **Show ▾** opens Spotlight, Cover, Focus and Magnifier. **More ▾** opens Move toolbar and Edit buttons.
+The toolbar has three groups: drawing tools, teaching tools and view tools. While Pen or Highlight is picked, a small panel of colours and line sizes floats next to it. **Show ▾** opens Spotlight, Cover, Focus and Magnifier. **More ▾** opens Clear page, Bigger, Smaller, Typing boxes, Move toolbar and Edit buttons.
+
+**Zoom with two fingers:** pinch out to zoom in and pinch in to zoom out, in any tool (also with a trackpad pinch on a laptop). Drawings sit on top of the typing boxes, and tapping a typing box in Move mode brings up the keyboard.
 
 | Button | What it does |
 | --- | --- |
-| Move | Normal mode. Tap play buttons, swipe to turn pages, drag a zoomed page around. |
+| Move | Normal mode. Tap play buttons and typing boxes, swipe to turn pages, drag a zoomed page around. |
 | Pen / Highlight | Write or highlight. Pick a colour and a line size next to it. |
 | Eraser | Touch a line to remove it. |
-| Undo / Clear | Take back the last change, or clear all drawings on the pages you see. |
+| Undo | Take back the last change. |
 | Show ▾ → Spotlight | Darken everything except a circle. Drag the circle. Use Smaller and Bigger to change its size. |
 | Show ▾ → Cover | Pull the orange handle down or up to hide or show part of the page. |
 | Show ▾ → Focus | Drag a box around an activity and it fills the screen. Buttons, answer boxes and pens still work. **Fit** goes back. |
 | Show ▾ → Magnifier | A round lens that shows the page bigger. Drag it over the part you want. |
 | Answers | Show or hide the answers on this book (teachers only, and only if the book has answers). |
-| Smaller / Fit / Bigger | Zoom. Fit goes back to the whole page. |
+| Fit | Go back to the whole page after zooming. |
 | Pages | Switch between one page and two pages. |
 | Full | Full screen on and off. |
+| More ▾ → Clear page | Clear all drawings on the pages you see. |
+| More ▾ → Bigger / Smaller | Zoom in steps, for when two fingers are not handy. |
+| More ▾ → Typing boxes | Hide or show the boxes for typing answers on the pages. Remembered on that smartboard. |
 | More ▾ → Move toolbar | Move the toolbar to the bottom, left or right. |
 | More ▾ → Edit buttons | Add, move, change or delete sound, video and answer buttons (teachers only). See [section 4](#4-add-play-buttons-and-answers). |
 
