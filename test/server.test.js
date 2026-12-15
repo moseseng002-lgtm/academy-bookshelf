@@ -196,6 +196,25 @@ test('teachers can add, change and remove books, and add books from a zip', asyn
     assert.ok(!fs.existsSync(path.join(lib, 'Zz Zip One', 'run.exe')));
     const one = await (await fetch(base + '/api/books/' + encodeURIComponent('Zz Zip One'), { headers: { cookie } })).json();
     assert.strictEqual(one.book.units[0].title, 'Unit 1');
+    // A "Teacher resources" folder in the zip goes to the Teacher resources page, grouped by its subfolders.
+    const zip2 = makeZip({
+      'Pack/Zz Zip Three/three.pdf': pdf,
+      'Pack/Teacher resources/Zz Group/Answer Key.pdf': pdf,
+      'Pack/Teacher resources/Zz Group/plan.docx': 'doc',
+      'Pack/Teacher resources/Zz Group/run.exe': 'nope',
+    });
+    const imp2 = await fetch(base + '/api/library/import?name=pack.zip', { method: 'PUT', headers: { cookie }, body: zip2 });
+    assert.strictEqual(imp2.status, 200);
+    const report2 = (await imp2.json()).books;
+    made.push('Zz Zip Three', path.join('_resources', 'teacher', 'Zz Group'));
+    assert.deepStrictEqual(report2.map((b) => b.id).sort(), ['Teacher resources: Zz Group', 'Zz Zip Three']);
+    assert.strictEqual(report2.find((b) => b.area === 'teacher').files, 2);
+    assert.ok(fs.existsSync(path.join(lib, '_resources', 'teacher', 'Zz Group', 'Answer Key.pdf')));
+    assert.ok(!fs.existsSync(path.join(lib, '_resources', 'teacher', 'Zz Group', 'run.exe')));
+    assert.ok(!fs.existsSync(path.join(lib, 'Teacher resources')));
+    const areas = await (await fetch(base + '/api/resources', { headers: { cookie } })).json();
+    assert.ok(areas.teacher.some((g) => g.group === 'Zz Group' && g.items.length === 2));
+
     const bad = await fetch(base + '/api/library/import?name=x.zip', { method: 'PUT', headers: { cookie }, body: 'not a zip' });
     assert.strictEqual(bad.status, 400);
 

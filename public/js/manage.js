@@ -114,13 +114,9 @@
   });
 
   // ---------------------------------------------------------------- Zip
-  $('zipBtn').addEventListener('click', async () => {
-    const file = $('zipFile').files[0];
-    if (!file) { $('zipFile').click(); return; }
-    const list = $('zipProgress');
-    list.innerHTML = '';
-    const row = progressRow(list, file.name);
-    $('zipBtn').disabled = true;
+  // Upload one zip and add every book in it. Reports each book under `list`.
+  async function importZipFile(file, list, label) {
+    const row = progressRow(list, label || file.name);
     try {
       const r = await sendFile(`/api/library/import?name=${encodeURIComponent(file.name)}`, file, (f) => {
         row.progress(f);
@@ -132,16 +128,218 @@
         line.className = 'prog-msg' + (b.skipped ? ' bad' : '');
         line.innerHTML = b.skipped
           ? `<b>${escapeHtml(b.id)}</b>: not added. ${escapeHtml(b.skipped)}`
-          : `<b>${escapeHtml(b.id)}</b>: ${b.updated ? 'updated' : 'added'} (${b.files} files). <a href="/reader?book=${encodeURIComponent(b.id)}">Open</a>`;
+          : b.area ? `<b>${escapeHtml(b.id)}</b>: added (${b.files} files). <a href="/resources">Open</a>`
+            : `<b>${escapeHtml(b.id)}</b>: ${b.updated ? 'updated' : 'added'} (${b.files} files). <a href="/reader?book=${encodeURIComponent(b.id)}">Open</a>`;
         list.appendChild(line);
       }
-      $('zipFile').value = '';
-      await loadBooks();
+      if (!r.books.length) {
+        const line = document.createElement('div');
+        line.className = 'prog-msg bad';
+        line.textContent = 'No book was found. Each book needs its PDF.';
+        list.appendChild(line);
+      }
+      return true;
     } catch (err) {
       row.fail(err.message);
+      return false;
+    }
+  }
+
+  $('zipBtn').addEventListener('click', async () => {
+    const file = $('zipFile').files[0];
+    if (!file) { $('zipFile').click(); return; }
+    const list = $('zipProgress');
+    list.innerHTML = '';
+    $('zipBtn').disabled = true;
+    try {
+      if (await importZipFile(file, list)) {
+        $('zipFile').value = '';
+        await loadBooks();
+      }
     } finally {
       $('zipBtn').disabled = false;
     }
+  });
+
+  // ---------------------------------------------------------------- Drop books here
+  // Folders and files dropped on the page are packed into one zip right here in the browser
+  // (nothing is compressed, so it is quick) and added like a zip, keeping book.json and the
+  // audio and video folders. Dropped zip files are added as they are.
+  $('dropIcon').innerHTML = icon('upload');
+  const KEEP = ['.pdf', '.json', '.jpg', '.jpeg', '.png', '.webp', ...AUDIO, ...VIDEO];
+  // A "Teacher resources" folder may also hold Word, PowerPoint, Excel, Hangul and text files.
+  const RES_KEEP = ['.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.hwp', '.hwpx', '.txt'];
+  const isResPath = (p) => p.split('/').some((x) => /^teacher[ _-]?resources$/i.test(x));
+  const skipName = (name) => /^[.@#]/.test(name) || name === '__MACOSX' || /^thumbs\.db$/i.test(name) || name === 'desktop.ini';
+
+  function readAllEntries(dir) {
+    const reader = dir.createReader();
+    const all = [];
+    return new Promise((resolve, reject) => {
+      const next = () => reader.readEntries((batch) => {
+        if (!batch.length) return resolve(all);
+        all.push(...batch);
+        next();
+      }, reject);
+      next();
+    });
+  }
+
+  // Everything dropped, as [{ file, path }] where path keeps the folders ("Book/audio/a.mp3").
+  async function collectDropped(dataTransfer) {
+    const out = [];
+    const walk = async (entry) => {
+      if (skipName(entry.name)) return;
+      if (entry.isFile) {
+        const file = await new Promise((res, rej) => entry.file(res, rej));
+        out.push({ file, path: entry.fullPath.replace(/^\/+/, '') });
+      } else if (entry.isDirectory) {
+        for (const child of await readAllEntries(entry)) await walk(child);
+      }
+    };
+    const entries = [...dataTransfer.items].map((it) => (it.webkitGetAsEntry ? it.webkitGetAsEntry() : null));
+    if (entries.some(Boolean)) {
+      for (const e of entries) if (e) await walk(e);
+    } else {
+      for (const f of dataTransfer.files) out.push({ file: f, path: f.name });
+    }
+    return out;
+  }
+
+  // ---- A small zip writer ("stored", no compression). Reads files in pieces to work out their checksums.
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  async function crc32(file, onBytes) {
+    let crc = 0xffffffff;
+    const CHUNK = 8 * 1024 * 1024;
+    for (let at = 0; at < file.size; at += CHUNK) {
+      const buf = new Uint8Array(await file.slice(at, at + CHUNK).arrayBuffer());
+      for (let i = 0; i < buf.length; i++) crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+      onBytes(buf.length);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  async function makeZip(items, onProgress) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    const total = items.reduce((n, it) => n + it.file.size, 0) || 1;
+    let done = 0;
+    const d = new Date();
+    const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for (const { file, path } of items) {
+      const name = enc.encode(path);
+      const crc = await crc32(file, (n) => { done += n; onProgress(done / total); });
+      const head = new DataView(new ArrayBuffer(30));
+      head.setUint32(0, 0x04034b50, true); head.setUint16(4, 20, true); head.setUint16(6, 0x0800, true);
+      head.setUint16(8, 0, true); head.setUint16(10, dosTime, true); head.setUint16(12, dosDate, true);
+      head.setUint32(14, crc, true); head.setUint32(18, file.size, true); head.setUint32(22, file.size, true);
+      head.setUint16(26, name.length, true); head.setUint16(28, 0, true);
+      const cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
+      cen.setUint16(10, 0, true); cen.setUint16(12, dosTime, true); cen.setUint16(14, dosDate, true);
+      cen.setUint32(16, crc, true); cen.setUint32(20, file.size, true); cen.setUint32(24, file.size, true);
+      cen.setUint16(28, name.length, true); cen.setUint32(42, offset, true);
+      parts.push(head.buffer, name, file);
+      central.push(cen.buffer, name);
+      offset += 30 + name.length + file.size;
+    }
+    const cenSize = central.reduce((n, p) => n + (p.byteLength !== undefined ? p.byteLength : p.length), 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, items.length, true); end.setUint16(10, items.length, true);
+    end.setUint32(12, cenSize, true); end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+  }
+
+  async function addDropped(items) {
+    const list = $('dropProgress');
+    list.innerHTML = '';
+    const note = (text, bad) => {
+      const line = document.createElement('div');
+      line.className = 'prog-msg' + (bad ? ' bad' : '');
+      line.innerHTML = text;
+      list.appendChild(line);
+    };
+    const zips = items.filter((it) => ext(it.file.name) === '.zip');
+    const rest = items.filter((it) => KEEP.includes(ext(it.file.name)) || (isResPath(it.path) && RES_KEEP.includes(ext(it.file.name))));
+    const ignored = items.length - zips.length - rest.length;
+    if (!zips.length && !rest.some((it) => ext(it.file.name) === '.pdf' || isResPath(it.path))) {
+      note('No book was found in what you dropped. Drop a folder that has the book\'s PDF in it, or a zip file.', true);
+      return;
+    }
+    $('dropZone').classList.add('busy');
+    let added = false;
+    try {
+      for (const z of zips) added = (await importZipFile(z.file, list)) || added;
+      if (rest.length) {
+        // Loose files (not in a folder) become one book named after its PDF.
+        const loose = rest.filter((it) => !it.path.includes('/'));
+        const pdfs = loose.filter((it) => ext(it.file.name) === '.pdf');
+        if (pdfs.length > 1) {
+          note('Several PDFs were dropped without folders. Put each book in its own folder and drop the folders instead.', true);
+        } else {
+          const tops = new Set(rest.map((it) => it.path.split('/')[0]));
+          const name = (loose.length ? pdfs[0] && pdfs[0].file.name.replace(/\.pdf$/i, '') : tops.size === 1 ? [...tops][0] : 'Books') || 'Books';
+          const total = rest.reduce((n, it) => n + it.file.size, 0);
+          if (total > 3.9 * 1024 ** 3 || rest.length > 60000) {
+            note('That is too much to add in one go. Drop fewer books at a time.', true);
+          } else {
+            const pack = progressRow(list, `Getting ${rest.length} file${rest.length === 1 ? '' : 's'} ready`);
+            const blob = await makeZip(rest, pack.progress);
+            pack.done('Ready');
+            const file = new File([blob], `${name}.zip`, { type: 'application/zip' });
+            added = (await importZipFile(file, list, loose.length ? `Uploading ${name}` : 'Uploading')) || added;
+          }
+        }
+      }
+      if (ignored) note(`${ignored} other file${ignored === 1 ? ' was' : 's were'} left out (only PDFs, pictures, sound, video and book.json are used).`);
+      if (added) await loadBooks();
+    } catch (err) {
+      note(escapeHtml(err.message), true);
+    } finally {
+      $('dropZone').classList.remove('busy');
+    }
+  }
+
+  // The whole page accepts a drop, so a near miss does not open the file in the browser instead.
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  document.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+  document.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove('dragging'); });
+  document.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  document.addEventListener('drop', async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('dragging');
+    // Dropping on one of the form's own file boxes fills that box, as usual.
+    const box = e.target.closest && e.target.closest('input[type=file]');
+    if (box && box.id !== 'dropFolder') {
+      box.files = e.dataTransfer.files;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    $('dropCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await addDropped(await collectDropped(e.dataTransfer));
+  });
+  $('dropPick').addEventListener('click', (e) => { e.stopPropagation(); $('dropFolder').click(); });
+  $('dropZone').addEventListener('click', () => $('dropFolder').click());
+  $('dropZone').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('dropFolder').click(); } });
+  $('dropFolder').addEventListener('change', async () => {
+    const items = [...$('dropFolder').files]
+      .filter((f) => !(f.webkitRelativePath || f.name).split('/').some(skipName))
+      .map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
+    $('dropFolder').value = '';
+    if (items.length) await addDropped(items);
   });
 
   // ---------------------------------------------------------------- The list of books
