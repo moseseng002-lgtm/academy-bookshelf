@@ -655,6 +655,7 @@ body.dragging .drop-zone { border-color: var(--accent); background: #fff3ee; tra
 @media (max-width: 420px) {
   .section-tabs a { font-size: 13px; }
   .topbar .side-switch button { font-size: 13px; }
+}
 /* ---------------- Home page refresh: clear hierarchy, more room, gentle motion ----------------
    Uses only the palette at the top of this file. Flat colours, no gradients. */
 :root {
