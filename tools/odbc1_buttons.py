@@ -239,7 +239,8 @@ def find_blanks(page, ws):
             if any('Caveat' in w['fontname'] for w in on_it) and not any(abs(y - e[2]) < 2.5 and abs(x0 - e[0]) < 3 for e in examples):
                 examples.append((x0, x1, y))  # a printed example answer in handwriting
             continue  # text sits on it or runs through it
-        if any((w['size'] >= 15 or ('Poppins' in w['fontname'] and 'Bold' in w['fontname'] and x1 - x0 > 150 and x1 > W * 0.6))
+        if any((w['size'] >= 15 or ('Poppins' in w['fontname'] and 'Bold' in w['fontname'] and x1 - x0 > 150 and x1 > W * 0.6
+                                     and not w['text'].isdigit()))  # "1 ______": an item number, not a heading
                and -2 <= x0 - w['x1'] < 30 and w['top'] - 6 < y < w['bottom'] + 6 for w in ws):
             continue  # the rule after a heading
         if any(x0 < (w['x0'] + w['x1']) / 2 < x1 and y - 15 < (w['top'] + w['bottom']) / 2 < y - 1 for w in ws):
@@ -530,6 +531,331 @@ def match_fields(layout, act, items, used):
     return [f for _, f in fields]
 
 
+# ---------------------------------------------------------------------------
+# Second try, for answers that match_fields could not line up with the blanks. Every answer button
+# should fill its own boxes on the page (the teacher should never need the panel at the bottom),
+# so this splits the answer text to fit the boxes that are there.
+# ---------------------------------------------------------------------------
+GLUE_AFTER = {'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'will', 'would', 'can',
+              'could', 'should', 'must', 'might', 'may', "won't", "hadn't", "haven't", "hasn't",
+              "isn't", "aren't", "wasn't", "weren't", "don't", "doesn't", "didn't", "can't", 'not', 'of', 'the', 'a',
+              'an', 'to', 'for', 'with', 'your', 'my', 'our', 'their', 'his', 'her', 'its', 'in', 'on', 'at', 'e.g.', 'e.g.,'}
+GLUE_BEFORE = {'of', 'but', 'and', 'or'}
+ABBREV = {'a.m.', 'p.m.', 'e.g.', 'i.e.', 'mr.', 'mrs.', 'ms.', 'dr.', 'st.', 'etc.'}
+
+
+def ends_sentence(t):
+    return t[-1] in '.?!;' and t.lower().strip(',') not in ABBREV
+
+
+def region_words(layout, act):
+    left, right, top, bottom = region(layout, act)
+    return [w for w in layout['words'] if left <= w['x0'] and w['x1'] <= right and top - 4 < w['top'] < bottom]
+
+
+def page_phrases(ws):
+    """Pairs of words printed right next to each other ("Ring of", "of Fire"): keep them in one answer."""
+    out = set()
+    rows = {}
+    for w in ws:
+        rows.setdefault(round(w['top'] / 3), []).append(w)
+    for row in rows.values():
+        row.sort(key=lambda w: w['x0'])
+        for a, b in zip(row, row[1:]):
+            if 0 <= b['x0'] - a['x1'] < 6:
+                out.add((clean_word(a['text']), clean_word(b['text'])))
+    return out
+
+
+def smart_split(text, k, phrases=frozenset()):
+    """Split an answer into k parts at the most likely places: after sentence ends and commas, before
+    capitals, never inside "will be skiing" or "Ring of Fire". Fewer parts if it is one long sentence."""
+    toks = [t for t in text.split() if t not in ('·', '/', '|')]
+    hard, soft = set(), set()
+    pos = 0
+    for t in text.split():
+        if t in ('·', '|'):
+            hard.add(pos - 1)
+        elif t == '/':
+            soft.add(pos - 1)
+        else:
+            pos += 1
+    if k <= 1 or len(toks) <= 1:
+        return [' '.join(text.split())] if toks else []
+    if len(toks) <= k:
+        return [t.rstrip(',;') for t in toks]
+
+    def score(i):
+        a, b = toks[i], toks[i + 1]
+        s = 0
+        if i in hard:
+            s += 6
+        if i in soft:
+            s -= 2  # "Yes, it has. / No, it hasn't.": two ways to say one answer
+        if ends_sentence(a):
+            s += 4
+        elif a[-1] == ',':
+            s += 3
+        if b[0].isupper():
+            s += 2
+        if a.lower() in GLUE_AFTER or a.endswith(':'):
+            s -= 6
+        if b.lower().strip(',.') in GLUE_BEFORE:
+            s -= 3
+        if (clean_word(a), clean_word(b)) in phrases:
+            s -= 3
+        return s
+
+    sc = [score(i) for i in range(len(toks) - 1)]
+
+    def span(a, b):  # tokens a..b-1 as text, with any "/" put back
+        return ' '.join(t + (' /' if i in soft and i < b - 1 else '') for i, t in enumerate(toks[a:b], a))
+    # Best k-1 cut points in order (dynamic programming over the cuts).
+    n = len(toks)
+    NEG = -10 ** 9
+    best = [[NEG] * (k) for _ in range(n)]  # best[i][j]: j cuts placed, last cut after token i
+    back = [[None] * (k) for _ in range(n)]
+    for i in range(n - 1):
+        best[i][1] = sc[i]
+    for j in range(2, k):
+        for i in range(n - 1):
+            for p in range(i):
+                if best[p][j - 1] > NEG and best[p][j - 1] + sc[i] > best[i][j]:
+                    best[i][j] = best[p][j - 1] + sc[i]
+                    back[i][j] = p
+    end = max(range(n - 1), key=lambda i: best[i][k - 1])
+    cuts = []
+    i, j = end, k - 1
+    while i is not None and j >= 1:
+        cuts.append(i)
+        i, j = back[i][j], j - 1
+    cuts.sort()
+    chosen = [sc[c] for c in cuts]
+    strong = all(ends_sentence(toks[c]) or c in hard for c in cuts)
+    word_list = not re.search(r'[.?!]', text) and n / k <= 3
+    if len(cuts) == k - 1 and min(chosen) >= 0 and (strong or (min(chosen) > 0 and n / k <= 5) or word_list):
+        parts, start = [], 0
+        for c in cuts:
+            parts.append(span(start, c + 1))
+            start = c + 1
+        parts.append(span(start, n))
+        return [p.rstrip(',;') for p in parts]
+    # One long answer: split only at sentence ends (and "·" or "/"), then put any extra in the last box.
+    parts, start = [], 0
+    for i, v in enumerate(sc):
+        if (ends_sentence(toks[i]) and i not in soft) or i in hard:
+            parts.append(span(start, i + 1))
+            start = i + 1
+    parts.append(span(start, n))
+    if len(parts) > k:
+        parts = parts[:k - 1] + [' '.join(parts[k - 1:])]
+    return parts
+
+
+def cluster_rows(rows, n):
+    """Group the rows of blanks into n groups, cutting where the gap between rows is biggest."""
+    if len(rows) <= n:
+        return [[r] for r in rows]
+    gaps = sorted(range(1, len(rows)), key=lambda i: rows[i][0][2] - rows[i - 1][0][2], reverse=True)[:n - 1]
+    groups, cur = [], []
+    for i, r in enumerate(rows):
+        if i in gaps:
+            groups.append(cur)
+            cur = []
+        cur.append(r)
+    groups.append(cur)
+    return groups
+
+
+OWN_ANSWERS = re.compile(r"\bstudents['’]? own answers?[.,]?\s*(?:e\.g\.,?\s*)?", re.I)
+
+
+def numbered_items(text):
+    """'1 Yes, at 8 a.m. 2 No.' -> ['Yes, at 8 a.m.', 'No.']: only numbers that count up 1, 2, 3 start an item."""
+    toks = text.split()
+    if not toks or not re.fullmatch(r'1[.)]?', toks[0]):
+        return [text.strip()]
+    items, cur, nxt = [], [], 1
+    for t in toks:
+        if re.fullmatch(rf'{nxt}[.)]?', t):
+            if cur or nxt > 1:
+                items.append(' '.join(cur))
+            cur, nxt = [], nxt + 1
+        else:
+            cur.append(t)
+    items.append(' '.join(cur))
+    return [i.strip() for i in items if i.strip()] or [text.strip()]
+
+
+def choice_fields(layout, act, items, used):
+    """Circle the right choice in "will be announced / will announce" items: the choice whose words match
+    the answer (read leftwards from the "/" for the first choice, rightwards for the others)."""
+    W, H = layout['W'], layout['H']
+    groups = [g for g in blanks_for(layout, act, 'options') if g not in used and OPTION_WORDS_SEP[g[3]] == '/']
+    if not groups or all(re.match(r'^[a-d]\s', it) for it in items):  # "a I didn't set it.": a picked sentence
+        return []
+
+    def row_of(w):
+        return sorted([o for o in layout['words'] if abs(o['top'] - w['top']) < 3], key=lambda o: o['x0'])
+
+    def span(opt, first, want):
+        row = row_of(opt)
+        i = next((k for k, o in enumerate(row) if o is opt or (o['x0'] == opt['x0'] and o['top'] == opt['top'])), None)
+        if i is None:
+            return [opt]
+        got = []
+        if first:  # leftwards, matching the answer's last words
+            for o, t in zip(reversed(row[:i + 1]), reversed(want)):
+                if clean_word(o['text']) != t:
+                    break
+                got.insert(0, o)
+        else:
+            for o, t in zip(row[i:], want):
+                if clean_word(o['text']) != t:
+                    break
+                got.append(o)
+        return got
+
+    def box(ws_, text):
+        x0, x1 = min(w['x0'] for w in ws_), max(w['x1'] for w in ws_)
+        top, bottom = min(w['top'] for w in ws_), max(w['bottom'] for w in ws_)
+        return circle_field({'x0': x0, 'x1': x1, 'top': top, 'bottom': bottom}, W, H, text)
+
+    fields, k, hits = [], 0, 0
+    for g in groups:
+        opts = OPTION_WORDS[g[3]]
+        for j in range(k, len(items)):
+            want = [clean_word(t) for t in items[j].split()]
+            spans = [span(w, n == 0, want) for n, w in enumerate(opts)]
+            sizes = [len(sp) for sp in spans]
+            best = max(sizes)
+            if best and sizes.count(best) == 1:
+                right = sizes.index(best)
+                for n, w in enumerate(opts):
+                    if n == right:
+                        fields.append(box(spans[n], ' '.join(o['text'] for o in spans[n]).strip('.,')))
+                    else:
+                        fields.append(circle_field(w, W, H, ''))
+                used.add(g)
+                k, hits = j + 1, hits + 1
+                break
+    return fields if hits >= max(1, 0.5 * len(items)) else []
+
+
+def fallback_fields(layout, act, text, used):
+    """Boxes for an answer that match_fields could not place. [] when there is nothing on the page to fill."""
+    if not layout or act not in layout['letters']:
+        return []
+    W, H = layout['W'], layout['H']
+    items = numbered_items(text)
+    ws = region_words(layout, act)
+    lx, ly = layout['letters'][act]
+    head_rows = letter_rows(layout, lx, ly)
+    body = [w for w in ws if not any(abs(w['top'] - r) < 4 for r in head_rows)]
+
+    # True / false, yes / no: circle the right word of each pair, also when a pair wraps onto two lines.
+    pair_sets = [('t', 'f'), ('true', 'false'), ('yes', 'no')]
+    for a, b in pair_sets:
+        if items and all(clean_word(it) in (a, b) for it in items):
+            marks = sorted([w for w in body if clean_word(w['text']) in (a, b) and len(w['text'].strip('/,.')) == len(a if clean_word(w['text']) == a else b)],
+                           key=lambda w: (round(w['top'] / 6), w['x0']))
+            # Two columns: read the left column's row, then the right one's, row by row (as numbered).
+            pairs = []
+            k = 0
+            while k + 1 < len(marks):
+                if clean_word(marks[k]['text']) == a and clean_word(marks[k + 1]['text']) == b:
+                    pairs.append((marks[k], marks[k + 1]))
+                    k += 2
+                else:
+                    k += 1
+            if len(pairs) == len(items):
+                fields = []
+                for (wa, wb), it in zip(pairs, items):
+                    right = clean_word(it)
+                    fields.append(circle_field(wa, W, H, wa['text'].strip('/') if right == a else ''))
+                    fields.append(circle_field(wb, W, H, wb['text'].strip('/') if right == b else ''))
+                for g in blanks_for(layout, act, 'options'):
+                    used.add(g)
+                return fields
+            return []
+
+    # Check the right box: the answer is the words printed next to one of the boxes.
+    squares = [b for b in blanks_for(layout, act, 'squares') if b not in used]
+    marks = [(w['x0'], w['x1'], w['bottom'], w['top']) for w in body if w['text'] in ('[#]', '☐', '□')]
+    boxes = sorted(squares + marks, key=lambda b: (round(b[2] / 8), b[0]))
+    if len(items) == 1 and len(boxes) >= 2 and len(items[0].split()) >= 2:
+        want = [clean_word(t) for t in items[0].split()[:3]]
+        for b in boxes:
+            after = sorted([w for w in body if w['x0'] > b[1] - 1 and abs(w['top'] - b[3]) < 8], key=lambda w: w['x0'])[:3]
+            if [clean_word(w['text']) for w in after] == want:
+                fields = [tick_field(q, W, H, '✓' if q is b else '') for q in boxes]
+                for q in squares:
+                    used.add(q)
+                return fields
+
+    blanks = [b for b in blanks_for(layout, act) if b not in used]
+    cells = [c for c in blanks_for(layout, act, 'cells') if c not in used]
+    if not blanks and cells:
+        blanks = [(c[0], c[1], c[2], c[2] - c[3]) for c in cells]
+    if not blanks and squares:
+        blanks = [(q[0], q[1], q[2], q[2] - q[3]) for q in squares]
+    if not blanks:
+        # A conversation with empty lines after the speakers ("A ...", "B ___"): write on those lines.
+        badges = list(layout['letters'].values())
+        speakers = [w for w in body if w['text'] in ('A', 'B') and w['x0'] < lx + 25
+                    and not any(abs(w['x0'] - x) < 3 and abs(w['top'] - y) < 3 for x, y in badges)]
+        if {w['text'] for w in speakers} != {'A', 'B'}:
+            speakers = []
+        empty = [w for w in speakers if not any(abs(o['top'] - w['top']) < 5 and o['x0'] > w['x1'] + 2 for o in body)]
+        if empty:
+            blanks = [(w['x1'] + 30, W - 45, w['bottom'] + 4, 18) for w in sorted(empty, key=lambda w: w['top'])]
+    if not blanks:
+        # "Read and choose": circle a or b on each numbered line.
+        if items and all(re.match(r'^[a-d]\s', it) for it in items):
+            fields = []
+            for n, it in enumerate(items, 1):
+                num = next((w for w in body if w['text'] == str(n) and w['x0'] < lx + 40), None)
+                if not num:
+                    return []
+                opts = sorted([w for w in body if re.fullmatch(r'[a-d]', w['text']) and abs(w['top'] - num['top']) < 8],
+                              key=lambda w: w['x0'])
+                opts = [w for w in opts if abs(w['top'] - num['top']) < 8]
+                if len(opts) < 2:
+                    return []
+                fields += [circle_field(w, W, H, w['text'] if w['text'] == it[0] else '') for w in opts]
+            return fields
+        return choice_fields(layout, act, items, used)
+    # Category labels printed on the page ("Entertainment:") are not part of what goes in the boxes.
+    printed = {clean_word(w['text']) for w in ws}
+    items = [' '.join(t for t in it.split() if not (t.endswith(':') and clean_word(t) in printed)) for it in items]
+    items = [OWN_ANSWERS.sub('', it).strip() for it in items]
+    phrases = page_phrases(ws)
+    fields = []
+    if len(items) > 1:
+        rows = rows_of(blanks)
+        if len(rows) >= len(items):
+            groups = [sum(g, []) for g in cluster_rows(rows, len(items))]
+        elif len(blanks) % len(items) == 0:
+            per = len(blanks) // len(items)
+            groups = [blanks[i:i + per] for i in range(0, len(blanks), per)]
+        else:
+            groups = [[b] for b in blanks]
+            items = items[:len(blanks) - 1] + [' '.join(items[len(blanks) - 1:])] if len(items) > len(blanks) else items
+        for n, g in enumerate(groups):
+            parts = smart_split(items[n], len(g), phrases) if n < len(items) else []
+            fields += [blank_field(b, W, H, parts[i] if i < len(parts) else '') for i, b in enumerate(g)]
+    else:
+        parts = smart_split(items[0], len(blanks), phrases)
+        fields = [blank_field(b, W, H, parts[i] if i < len(parts) else '') for i, b in enumerate(blanks)]
+    for b in blanks_for(layout, act):
+        used.add(b)
+    for c in cells:
+        used.add(c)
+    if not any(f['text'] for f in fields):
+        return []
+    return fields
+
+
 def tick_field(b, W, H, text):
     f = square_field(b, W, H, text)
     f['kind'] = 'tick'
@@ -762,6 +1088,8 @@ def build(answers, layouts, tracks=None, title_prefix='', videos=None, audio_fil
                     h['lines'] = lines
                     n_lines[0] += 1
                 fields = match_fields(layout, act, split_items(text), used)
+                if not fields and not lines:
+                    fields = fallback_fields(layout, act, text, used)
                 if fields:
                     h['fields'] = fields
                     boxes += len(fields)
