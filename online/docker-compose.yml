@@ -1,4 +1,4 @@
-# Academy Bookshelf on an online server (for example Amazon Lightsail).
+# Academy Bookshelf on an online server (for example Oracle Cloud Always Free).
 # Caddy gives the bookshelf a secure https address and renews its certificate by itself.
 # Copy this folder to the server, fill in online/.env (see .env.example), then: docker compose up -d
 # The full steps are in README.md, "Put it online".

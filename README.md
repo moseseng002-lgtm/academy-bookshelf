@@ -47,7 +47,7 @@ You do this once. There are four ways to run the bookshelf. Pick the first one t
 | **A. Container Manager on the NAS** (below) | A NAS **administrator** account, and a NAS model that offers Container Manager | The easiest to keep running and update. |
 | **B. Node.js on the NAS** ([steps](#option-b-nodejs-on-the-nas)) | A NAS **administrator** account. Works on most models, including ones without Container Manager | A few more steps, but it still runs by itself on the NAS. |
 | **C. A Windows PC at the academy** ([steps](#option-c-a-windows-pc-at-the-academy)) | A Windows PC that stays on during classes. **No NAS administrator needed** | The books still live on the NAS. The PC just shows them to the smartboards. |
-| **D. An online server** ([steps](#option-d-an-online-server)) | A small cloud server (about $12 a month) | Works from **every building and from home**, with a secure https address and the same logins. The books live on the server. |
+| **D. An online server** ([steps](#option-d-an-online-server)) | A free Oracle Cloud account | Works from **every building and from home**, with a secure https address and the same logins. Free. The books live on the server. |
 
 **Can't find Container Manager?** There are two usual reasons:
 
@@ -173,30 +173,86 @@ Ask whoever looks after the network to give this PC a **fixed IP address**, so t
 
 ### Option D: An online server
 
-The same bookshelf, with all its books and tools, runs on a small rented server on the internet. Every building,
-and teachers at home, open it at one https address (for example `https://books.myacademy.com`). Nobody gets in
-without logging in: the teacher password, then each teacher's name and PIN, or the student password. It takes about 45 minutes.
+The same bookshelf, with all its books and tools, runs on a server on the internet. Every building, and teachers
+at home, open it at one https address (for example `https://books.myacademy.com`). Teachers log in as they do now:
+the teacher password, then their name and PIN. Students need no password: a teacher gives them the
+[student link](#step-7-give-students-the-audio-and-videos), which plays the audio and videos only.
 
-**What it costs:** about $12 a month for an Amazon Lightsail server with 2 GB memory and 60 GB of space
-(see [Lightsail pricing](https://aws.amazon.com/lightsail/pricing/)), plus about $12 a year if you buy your own web address.
-A web address is optional: see step 4.
+This guide uses **Oracle Cloud's Always Free** server. It costs nothing: you get a server with 2 processors and
+12 GB memory, up to 200 GB of space and 10 TB of downloads a month, for as long as you like
+(see [Oracle's Always Free list](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)).
+It takes about an hour.
 
-#### Step 1: Rent the server
+> **Two rules that keep it free**
+>
+> 1. **Stay on the free account.** Never click **Upgrade** or **Upgrade to Pay As You Go**. On the free account
+>    Oracle cannot charge you: your card only proves who you are, and anything beyond the free limits simply
+>    doesn't start.
+> 2. **Only choose things marked "Always Free-eligible".** Oracle shows this label next to the free choices. Each
+>    step below says what to look for.
+>
+> In the first 30 days Oracle also gives you trial credit and shows paid choices. Ignore them, so nothing changes
+> when the trial ends.
 
-1. Make an AWS account at [lightsail.aws.amazon.com](https://lightsail.aws.amazon.com/) and click **Create instance**.
-2. **Location:** **Seoul (ap-northeast-2)**, so pages and audio load fast in Korea.
-3. **Platform:** Linux/Unix. **Blueprint:** **OS Only > Ubuntu 24.04 LTS**.
-4. **Plan:** the **$12** plan (2 GB memory, 60 GB SSD). Name it `academy-bookshelf` and click **Create instance**.
-5. Open the new instance, click **Networking**, and:
-   - Under **IPv4 networking**, click **Attach static IP** and create one, so the address never changes. Write it down (for example `3.35.120.7`).
-   - Under **IPv4 Firewall**, click **Add rule** and add **HTTPS** (port 443). **HTTP** (80) and **SSH** (22) are there already. Do the same under **IPv6 Firewall**.
+**Good to know:**
 
-#### Step 2: Install the bookshelf
+- Oracle can take back a free server that is almost unused for 7 days in a row. Keep your books on the NAS or
+  a PC too, so you can set it up again if that ever happens.
+- Sometimes Oracle has no free servers left at that moment and says **Out of host capacity**. Wait an hour or try
+  the next day, then click **Create** again.
 
-1. On the instance page, click **Connect using SSH**. A black window opens in your browser.
-2. Copy and paste these lines into it, one block at a time, and press Enter:
+#### Step 1: Make the Oracle Cloud account
+
+1. Go to [oracle.com/cloud/free](https://www.oracle.com/cloud/free/) and click **Start for free**.
+2. Fill in your details. For **Home Region**, choose **South Korea Central (Seoul)**, or **South Korea North
+   (Chuncheon)** if Seoul is not offered. **You can't change this later**, and the free server must be in this region.
+3. Add a credit or debit card (not a prepaid card). Oracle may hold about $1 to check it, and gives it back within a few days.
+4. Wait for the email that says your account is ready, and sign in.
+
+#### Step 2: Make the server
+
+1. Click the menu (☰) at the top left, then **Compute > Instances**, then **Create instance**.
+2. **Name:** `academy-bookshelf`.
+3. **Image and shape:** click **Edit** (or **Change image**):
+   - **Image:** choose **Ubuntu**, then **Canonical Ubuntu 24.04** (not "Minimal"). It shows **Always Free-eligible**.
+   - **Shape:** click **Change shape > Ampere > VM.Standard.A1.Flex**. It shows **Always Free-eligible**.
+     Set **OCPUs** to **2** and **Memory** to **12 GB**. Don't go higher.
+4. **Networking:** keep **Create new virtual cloud network** and **Create new public subnet**, and make sure
+   **Automatically assign public IPv4 address** is on.
+5. **Add SSH keys:** choose **Generate a key pair for me** and click **Save private key**. Keep this file safe
+   (for example in Documents). You need it to upload books.
+6. **Boot volume:** tick **Specify a custom boot volume size** and type **100** (GB). Anything up to 200 GB is free.
+7. Check that the summary on the right says nothing is charged, then click **Create**. After a few minutes it says
+   **Running**. Write down the **Public IP address** on the page (for example `140.238.10.20`).
+
+#### Step 3: Open the web ports
+
+1. On the server's page, under **Primary VNIC**, click the **Subnet** name, then **Security** (or **Security Lists**),
+   then **Default Security List**.
+2. Click **Add Ingress Rules** and fill in:
+   - **Source CIDR:** `0.0.0.0/0`
+   - **Destination Port Range:** `80,443`
+3. Click **Add Ingress Rules**.
+
+#### Step 4: Install the bookshelf
+
+1. At the top right of the Oracle page, click the **Cloud Shell** button (a small `>_` box). A black window opens
+   at the bottom.
+2. In the Cloud Shell window, click the gear menu (⚙) > **Upload**, and upload the private key from step 2.
+3. Paste this, with your public IP instead of `140.238.10.20`, and press Enter. Type `yes` if it asks.
 
    ```bash
+   chmod 600 ~/ssh-key-*.key && ssh -i ~/ssh-key-*.key ubuntu@140.238.10.20
+   ```
+
+   You are now on your server. Paste these lines, one block at a time, and press Enter:
+
+   ```bash
+   # Let web visitors in (Oracle's Ubuntu blocks them by default)
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+
    # Install Docker
    curl -fsSL https://get.docker.com | sudo sh
 
@@ -212,40 +268,40 @@ A web address is optional: see step 4.
    curl -fsSL $base/.env.example -o .env
    ```
 
-#### Step 3: Fill in the settings
+#### Step 5: Fill in the settings
 
 Type `nano .env` and press Enter. Change each line (use the arrow keys to move):
 
-- `DOMAIN`: the web address (see step 4).
+- `DOMAIN`: the web address (see below).
 - `TEACHER_PASSWORD`: the password teachers type. **Make it long**, because this site is on the internet.
-- `STUDENT_PASSWORD`: leave it empty, or fill it in for a second password that never shows answers.
+- `STUDENT_PASSWORD`: leave it empty. Students use the student link instead.
 - `SESSION_SECRET`: any long jumble of letters and numbers.
 
 Press **Ctrl+O**, **Enter**, then **Ctrl+X** to save and close.
 
-#### Step 4: Choose the web address
+**The web address:**
 
-- **Your own address (best).** Buy a domain (for example from Cloudflare, Gabia or Namecheap). In its **DNS** settings, add an
-  **A record**: name `books`, value your static IP from step 1. Then `DOMAIN=books.yourdomain.com`.
-- **Free, no domain to buy.** Use your static IP with dashes and `.sslip.io` on the end. For `3.35.120.7`, that is
-  `DOMAIN=3-35-120-7.sslip.io`. It works the same, it just looks less tidy.
+- **Free, no domain to buy.** Use your public IP with dashes and `.sslip.io` on the end. For `140.238.10.20`, that is
+  `DOMAIN=140-238-10-20.sslip.io`.
+- **Your own address (optional, about $12 a year).** Buy a domain (for example from Cloudflare, Gabia or Namecheap).
+  In its **DNS** settings, add an **A record**: name `books`, value your public IP. Then `DOMAIN=books.yourdomain.com`.
 
-#### Step 5: Start it
+#### Step 6: Start it
 
 ```bash
 cd ~/bookshelf && sudo docker compose up -d
 ```
 
-Wait a minute, then open `https://` and your address (for example `https://books.myacademy.com`) on any computer or smartboard,
-in any building. The lock in the address bar means it is secure. It starts again by itself if the server restarts.
+Wait a minute, then open `https://` and your address (for example `https://140-238-10-20.sslip.io`) on any computer or
+smartboard, in any building. The lock in the address bar means it is secure. It starts again by itself if the server restarts.
 
-#### Step 6: Put the books on it
+To put the books on it:
 
 - **From the bookshelf (easiest).** Log in with the teacher password, then use **Menu > Add a book**, or **Add books from a zip file**
   on the Manage books page, as in [Add a book](#3-add-a-book). Zip your current `library` folder's books and upload them.
-- **Many books at once.** Use [WinSCP](https://winscp.net/) on a Windows PC. On the Lightsail **Account** page, under **SSH keys**,
-  download the default key for Seoul. In WinSCP, choose **SFTP**, host = your static IP, user = `ubuntu`, and under
-  **Advanced > SSH > Authentication** pick the key file. Then drag your book folders into `/srv/bookshelf/library`.
+- **Many books at once.** Use [WinSCP](https://winscp.net/) on a Windows PC. Choose **SFTP**, host = your public IP,
+  user = `ubuntu`, and under **Advanced > SSH > Authentication** pick the private key from step 2 (WinSCP offers to convert it: click **OK**).
+  Then drag your book folders into `/srv/bookshelf/library`.
 
 #### Step 7: Give students the audio and videos
 
@@ -258,11 +314,11 @@ also for everyone who already used them. **Turn off** closes it for students com
 
 #### Keep it safe
 
-- Give the passwords only to academy staff and students, and change `TEACHER_PASSWORD` (in `.env`, then
+- Give the teacher password only to teachers, and change `TEACHER_PASSWORD` (in `.env`, then
   `sudo docker compose up -d`) when a teacher leaves.
 - Every teacher should set their own PIN on the "Who's teaching?" screen.
-- In Lightsail, open the instance, click **Snapshots**, and turn on **Automatic snapshots**, so a copy of the books is kept every day.
-- If the books carry a publisher's name, remember the site can be reached from anywhere with a password, so keep the passwords private.
+- Keep a copy of the books on the NAS or a PC as well.
+- If the books carry a publisher's name, remember the site can be reached from anywhere, so keep the teacher password private.
 
 ---
 
@@ -609,7 +665,7 @@ When the app is improved here on GitHub, a new version is built automatically.
 again. Stop the app (on the PC, close the black window), copy the new files over the old ones **but keep your `settings.json`**, and start it again
 (on the PC, double-click start-bookshelf.bat. On the NAS, restart the NAS).
 
-**Option D (online server):** open **Connect using SSH** on the Lightsail instance and paste:
+**Option D (online server):** open **Cloud Shell** on the Oracle page, connect to the server as in step 4 (the `ssh` line), and paste:
 
 ```bash
 cd ~/bookshelf && sudo docker compose pull && sudo docker compose up -d
