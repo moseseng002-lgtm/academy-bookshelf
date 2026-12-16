@@ -205,8 +205,27 @@ function fileUrl(bookId, file) {
 // ---------------------------------------------------------------------------
 const app = express();
 app.disable('x-powered-by');
-if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
+// TRUST_PROXY: how many proxies sit in front (for example "1" for Caddy), "true", or their addresses.
+if (process.env.TRUST_PROXY) {
+  const trust = process.env.TRUST_PROXY.trim();
+  app.set('trust proxy', /^\d+$/.test(trust) ? Number(trust) : trust === 'true' ? true : trust);
+}
 app.use(express.json({ limit: '1mb' }));
+
+// On an https address (an online server behind Caddy, see online/), mark every login cookie
+// "Secure" so the browser only ever sends it over https.
+app.use((req, res, next) => {
+  if (req.secure) {
+    const setHeader = res.setHeader.bind(res);
+    res.setHeader = (name, value) => {
+      if (String(name).toLowerCase() === 'set-cookie') {
+        value = [].concat(value).map((c) => (/;\s*Secure/i.test(c) ? c : `${c}; Secure`));
+      }
+      return setHeader(name, value);
+    };
+  }
+  next();
+});
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');

@@ -4,7 +4,7 @@ A digital bookshelf for the academy's smartboards. It shows your PDF books page 
 buttons for audio and video placed right on the page, and classroom tools for teaching on a big screen.
 
 It runs on the academy's Synology NAS, inside the school network. Teachers open it in the smartboard's
-web browser. Nothing is put on the internet.
+web browser. Nothing is put on the internet, unless you choose to run it on [an online server](#option-d-an-online-server) with https.
 
 **What you can do with it**
 
@@ -39,13 +39,14 @@ web browser. Nothing is put on the internet.
 
 ## 1. Put it on the Synology NAS
 
-You do this once. There are three ways to run the bookshelf. Pick the first one that works for you:
+You do this once. There are four ways to run the bookshelf. Pick the first one that works for you:
 
 | Way | What you need | Good to know |
 | --- | --- | --- |
 | **A. Container Manager on the NAS** (below) | A NAS **administrator** account, and a NAS model that offers Container Manager | The easiest to keep running and update. |
 | **B. Node.js on the NAS** ([steps](#option-b-nodejs-on-the-nas)) | A NAS **administrator** account. Works on most models, including ones without Container Manager | A few more steps, but it still runs by itself on the NAS. |
 | **C. A Windows PC at the academy** ([steps](#option-c-a-windows-pc-at-the-academy)) | A Windows PC that stays on during classes. **No NAS administrator needed** | The books still live on the NAS. The PC just shows them to the smartboards. |
+| **D. An online server** ([steps](#option-d-an-online-server)) | A small cloud server (about $12 a month) | Works from **every building and from home**, with a secure https address and the same logins. The books live on the server. |
 
 **Can't find Container Manager?** There are two usual reasons:
 
@@ -168,6 +169,90 @@ The PC must be switched on during classes, and the smartboards must be on the sa
    Then, in **Settings > System > Power**, set the PC never to sleep while plugged in.
 
 Ask whoever looks after the network to give this PC a **fixed IP address**, so the smartboard bookmark keeps working.
+
+### Option D: An online server
+
+The same bookshelf, with all its books and tools, runs on a small rented server on the internet. Every building,
+and teachers at home, open it at one https address (for example `https://books.myacademy.com`). Nobody gets in
+without logging in: the teacher password, then each teacher's name and PIN, or the student password. It takes about 45 minutes.
+
+**What it costs:** about $12 a month for an Amazon Lightsail server with 2 GB memory and 60 GB of space
+(see [Lightsail pricing](https://aws.amazon.com/lightsail/pricing/)), plus about $12 a year if you buy your own web address.
+A web address is optional: see step 4.
+
+#### Step 1: Rent the server
+
+1. Make an AWS account at [lightsail.aws.amazon.com](https://lightsail.aws.amazon.com/) and click **Create instance**.
+2. **Location:** **Seoul (ap-northeast-2)**, so pages and audio load fast in Korea.
+3. **Platform:** Linux/Unix. **Blueprint:** **OS Only > Ubuntu 24.04 LTS**.
+4. **Plan:** the **$12** plan (2 GB memory, 60 GB SSD). Name it `academy-bookshelf` and click **Create instance**.
+5. Open the new instance, click **Networking**, and:
+   - Under **IPv4 networking**, click **Attach static IP** and create one, so the address never changes. Write it down (for example `3.35.120.7`).
+   - Under **IPv4 Firewall**, click **Add rule** and add **HTTPS** (port 443). **HTTP** (80) and **SSH** (22) are there already. Do the same under **IPv6 Firewall**.
+
+#### Step 2: Install the bookshelf
+
+1. On the instance page, click **Connect using SSH**. A black window opens in your browser.
+2. Copy and paste these lines into it, one block at a time, and press Enter:
+
+   ```bash
+   # Install Docker
+   curl -fsSL https://get.docker.com | sudo sh
+
+   # Make the book folder and the app folder
+   sudo mkdir -p /srv/bookshelf/library
+   sudo chown -R 1000:1000 /srv/bookshelf/library
+   mkdir -p ~/bookshelf && cd ~/bookshelf
+
+   # Get the server settings
+   base=https://raw.githubusercontent.com/moseseng002-lgtm/academy-bookshelf/moses/online
+   curl -fsSLO $base/docker-compose.yml
+   curl -fsSLO $base/Caddyfile
+   curl -fsSL $base/.env.example -o .env
+   ```
+
+#### Step 3: Fill in the settings
+
+Type `nano .env` and press Enter. Change each line (use the arrow keys to move):
+
+- `DOMAIN`: the web address (see step 4).
+- `TEACHER_PASSWORD`: the password teachers type. **Make it long**, because this site is on the internet.
+- `STUDENT_PASSWORD`: leave it empty, or fill it in for a second password that never shows answers.
+- `SESSION_SECRET`: any long jumble of letters and numbers.
+
+Press **Ctrl+O**, **Enter**, then **Ctrl+X** to save and close.
+
+#### Step 4: Choose the web address
+
+- **Your own address (best).** Buy a domain (for example from Cloudflare, Gabia or Namecheap). In its **DNS** settings, add an
+  **A record**: name `books`, value your static IP from step 1. Then `DOMAIN=books.yourdomain.com`.
+- **Free, no domain to buy.** Use your static IP with dashes and `.sslip.io` on the end. For `3.35.120.7`, that is
+  `DOMAIN=3-35-120-7.sslip.io`. It works the same, it just looks less tidy.
+
+#### Step 5: Start it
+
+```bash
+cd ~/bookshelf && sudo docker compose up -d
+```
+
+Wait a minute, then open `https://` and your address (for example `https://books.myacademy.com`) on any computer or smartboard,
+in any building. The lock in the address bar means it is secure. It starts again by itself if the server restarts.
+
+#### Step 6: Put the books on it
+
+- **From the bookshelf (easiest).** Log in with the teacher password, then use **Menu > Add a book**, or **Add books from a zip file**
+  on the Manage books page, as in [Add a book](#3-add-a-book). Zip your current `library` folder's books and upload them.
+- **Many books at once.** Use [WinSCP](https://winscp.net/) on a Windows PC. On the Lightsail **Account** page, under **SSH keys**,
+  download the default key for Seoul. In WinSCP, choose **SFTP**, host = your static IP, user = `ubuntu`, and under
+  **Advanced > SSH > Authentication** pick the key file. Then drag your book folders into `/srv/bookshelf/library`.
+
+#### Keep it safe
+
+- Give the passwords only to academy staff and students, and change `TEACHER_PASSWORD` (in `.env`, then
+  `sudo docker compose up -d`) when a teacher leaves.
+- Every teacher should set their own PIN on the "Who's teaching?" screen.
+- In Lightsail, open the instance, click **Snapshots**, and turn on **Automatic snapshots**, so a copy of the books is kept every day.
+- If the books carry a publisher's name, remember the site can be reached from anywhere with a password, so keep the passwords private.
 
 ---
 
@@ -514,6 +599,12 @@ When the app is improved here on GitHub, a new version is built automatically.
 again. Stop the app (on the PC, close the black window), copy the new files over the old ones **but keep your `settings.json`**, and start it again
 (on the PC, double-click start-bookshelf.bat. On the NAS, restart the NAS).
 
+**Option D (online server):** open **Connect using SSH** on the Lightsail instance and paste:
+
+```bash
+cd ~/bookshelf && sudo docker compose pull && sudo docker compose up -d
+```
+
 Your books, passwords and settings are kept. Drawings on smartboards are kept too.
 
 ---
@@ -522,9 +613,9 @@ Your books, passwords and settings are kept. Drawings on smartboards are kept to
 
 - **Keep books off GitHub.** This repository is public. Publishers' books and audio belong only on the NAS,
   never in this repository. Only the made-up sample book is stored here.
-- **Inside the academy only.** The bookshelf works on the academy's network. Do not open port 8080 on the
-  router to the internet. If you later want teachers to use it from home, ask about Synology's VPN Server
-  package first.
+- **Inside the academy only, unless you choose option D.** On the NAS or a PC, the bookshelf works on the academy's
+  network. Do not open port 8080 on the router to the internet: it has no https there. To use it from every building
+  or from home, use [an online server](#option-d-an-online-server), which adds https.
 - **Drawings are saved on each smartboard**, in that browser. They are not shared between rooms, and clearing
   the browser's data removes them.
 - **Backups.** Your books are normal files on the NAS, so include the `bookshelf` folder in your usual NAS backup
@@ -567,6 +658,7 @@ The app is deliberately small, with no build step:
 | `sample-library/` | The sample book. `tools/` has the script that made its PDF. |
 | `test/` | Server tests (`npm test`). |
 | `Dockerfile`, `docker-compose.yml` | The container recipe and the NAS settings. |
+| `online/` | Settings for an online server: the app behind [Caddy](https://caddyserver.com/), which adds https. |
 | `.github/workflows/docker.yml` | Tests the code and publishes the container image to GitHub Packages. |
 
 Run it on your own computer (needs [Node.js](https://nodejs.org/) 20 or newer):
@@ -580,7 +672,7 @@ TEACHER_PASSWORD=teacher npm start
 It reads books from `sample-library/` unless you set `LIBRARY_DIR` to another folder.
 
 Settings (environment variables): `TEACHER_PASSWORD`, `STUDENT_PASSWORD`, `SESSION_SECRET`, `SITE_NAME`,
-`LIBRARY_DIR`, `PORT` (default 3000), `SESSION_DAYS` (default 30), `TRUST_PROXY` (only if you put it behind a reverse proxy).
+`LIBRARY_DIR`, `PORT` (default 3000), `SESSION_DAYS` (default 30), `TRUST_PROXY` (behind a reverse proxy: the number of proxies, for example `1`; login cookies are then marked Secure on https).
 The same settings can go in a `settings.json` file next to `server.js` (see `settings.example.json`); environment variables win.
 `start-bookshelf.bat` (Windows) and `start-bookshelf.sh` (NAS Task Scheduler) start it without Docker. The workflow also publishes
 `academy-bookshelf.zip` (app with its packages included) as the `latest` GitHub release.

@@ -6,6 +6,7 @@ const path = require('path');
 process.env.LIBRARY_DIR = path.join(__dirname, '..', 'sample-library');
 process.env.TEACHER_PASSWORD = 'teach';
 process.env.STUDENT_PASSWORD = 'learn';
+process.env.TRUST_PROXY = '1';
 process.env.DATA_DIR = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'bookshelf-data-'));
 const app = require('../server');
 
@@ -426,4 +427,13 @@ test('the English and Korean sides each have their own books and resources', asy
     if (id) fs.rmSync(path.join(lib, id), { recursive: true, force: true });
     for (const d of ['_resources', '#deleted']) fs.rmSync(path.join(lib, d), { recursive: true, force: true });
   }
+});
+
+test('behind an https proxy the login cookies are marked Secure', async () => {
+  const plain = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'teach' }) });
+  assert.ok(!/;\s*Secure/i.test(plain.headers.get('set-cookie')));
+  const res = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https' }, body: JSON.stringify({ password: 'teach' }) });
+  const cookies = res.headers.getSetCookie();
+  assert.ok(cookies.length >= 2);
+  for (const c of cookies) assert.ok(/;\s*Secure/i.test(c), c);
 });

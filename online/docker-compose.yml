@@ -1,0 +1,39 @@
+# Academy Bookshelf on an online server (for example Amazon Lightsail).
+# Caddy gives the bookshelf a secure https address and renews its certificate by itself.
+# Copy this folder to the server, fill in online/.env (see .env.example), then: docker compose up -d
+# The full steps are in README.md, "Put it online".
+services:
+  bookshelf:
+    image: ghcr.io/moseseng002-lgtm/academy-bookshelf:latest
+    container_name: academy-bookshelf
+    restart: unless-stopped
+    environment:
+      SITE_NAME: ${SITE_NAME:-Academy Bookshelf}
+      TEACHER_PASSWORD: ${TEACHER_PASSWORD:?Set TEACHER_PASSWORD in .env}
+      STUDENT_PASSWORD: ${STUDENT_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      TRUST_PROXY: "1"   # Caddy sits in front, so the app sees each visitor's real address
+    volumes:
+      # The books. Read and write, so teachers can add books and buttons from the bookshelf.
+      - /srv/bookshelf/library:/library
+    # No "ports" here on purpose: only Caddy can reach the app, so every visit goes over https.
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: bookshelf-caddy
+    restart: unless-stopped
+    depends_on: [bookshelf]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # the https certificate
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
