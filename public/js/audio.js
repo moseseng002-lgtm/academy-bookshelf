@@ -16,6 +16,7 @@
   let current = localStorage.getItem('audio-group') || '';
   let queue = []; // the tracks shown, in order (for Previous / Next)
   let playing = null;
+  const listener = () => Boolean(data && data.role === 'listener'); // came in by the student link: no books
 
   const fmt = (t) => (isFinite(t) ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : '0:00');
 
@@ -47,7 +48,7 @@
       const box = document.createElement('section');
       box.className = 'track-book';
       const head = document.createElement('h2');
-      head.innerHTML = `<span class="fold-title">${escapeHtml(g.group)}</span>${g.book ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}`;
+      head.innerHTML = `<span class="fold-title">${escapeHtml(g.group)}</span>${g.book && !listener() ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}`;
       const body = document.createElement('div');
       box.append(head, body);
       // While searching, everything found is shown open and nothing is remembered.
@@ -99,7 +100,7 @@
         <span class="track-title">${escapeHtml(t.title)}</span>
       </button>
       ${t.videoUrl ? `<span class="track-tag" title="This track has a read-along video">${icon('video')}</span>` : ''}
-      ${t.page ? `<a class="track-page" href="/reader?book=${encodeURIComponent(t.book)}&page=${t.page}" title="Open this page in the book">p. ${t.page}</a>` : ''}
+      ${t.page && !listener() ? `<a class="track-page" href="/reader?book=${encodeURIComponent(t.book)}&page=${t.page}" title="Open this page in the book">p. ${t.page}</a>` : ''}
       ${data.canManage && !g.book ? '<button class="btn secondary small danger" data-remove="1">Remove</button>' : ''}`;
     const play = () => (playing && playing.url === t.url ? togglePlay() : start(t));
     row.querySelector('.track-play').addEventListener('click', play);
@@ -139,7 +140,7 @@
     $('abNum').classList.toggle('hidden', !t.number);
     $('abTitle').textContent = t.title;
     $('abBook').textContent = [t.group, t.section].filter(Boolean).join(' · ');
-    $('abPage').classList.toggle('hidden', !t.page);
+    $('abPage').classList.toggle('hidden', !t.page || listener());
     if (t.page) $('abPage').href = `/reader?book=${encodeURIComponent(t.book)}&page=${t.page}`;
     $('abVideo').classList.toggle('hidden', !t.videoUrl);
     markPlaying();

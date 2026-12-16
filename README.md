@@ -4,7 +4,7 @@ A digital bookshelf for the academy's smartboards. It shows your PDF books page 
 buttons for audio and video placed right on the page, and classroom tools for teaching on a big screen.
 
 It runs on the academy's Synology NAS, inside the school network. Teachers open it in the smartboard's
-web browser. Nothing is put on the internet.
+web browser. Nothing is put on the internet, unless you choose to run it on [an online server](#option-d-an-online-server) with https.
 
 **What you can do with it**
 
@@ -21,6 +21,7 @@ web browser. Nothing is put on the internet.
 - Show answers: typed answers appear in red on the page (teachers only), and you can tap each one to hide it again.
 - Move the toolbar to the bottom, left or right of the screen, so it is easy to reach.
 - A teacher password, and an optional student password that never shows answers.
+- A student link (and QR code) that lets students play the books' audio and videos with no password, but never see the books or answers.
 
 ---
 
@@ -39,13 +40,14 @@ web browser. Nothing is put on the internet.
 
 ## 1. Put it on the Synology NAS
 
-You do this once. There are three ways to run the bookshelf. Pick the first one that works for you:
+You do this once. There are four ways to run the bookshelf. Pick the first one that works for you:
 
 | Way | What you need | Good to know |
 | --- | --- | --- |
 | **A. Container Manager on the NAS** (below) | A NAS **administrator** account, and a NAS model that offers Container Manager | The easiest to keep running and update. |
 | **B. Node.js on the NAS** ([steps](#option-b-nodejs-on-the-nas)) | A NAS **administrator** account. Works on most models, including ones without Container Manager | A few more steps, but it still runs by itself on the NAS. |
 | **C. A Windows PC at the academy** ([steps](#option-c-a-windows-pc-at-the-academy)) | A Windows PC that stays on during classes. **No NAS administrator needed** | The books still live on the NAS. The PC just shows them to the smartboards. |
+| **D. An online server** ([steps](#option-d-an-online-server)) | A free Oracle Cloud account | Works from **every building and from home**, with a secure https address and the same logins. Free. The books live on the server. |
 
 **Can't find Container Manager?** There are two usual reasons:
 
@@ -168,6 +170,155 @@ The PC must be switched on during classes, and the smartboards must be on the sa
    Then, in **Settings > System > Power**, set the PC never to sleep while plugged in.
 
 Ask whoever looks after the network to give this PC a **fixed IP address**, so the smartboard bookmark keeps working.
+
+### Option D: An online server
+
+The same bookshelf, with all its books and tools, runs on a server on the internet. Every building, and teachers
+at home, open it at one https address (for example `https://books.myacademy.com`). Teachers log in as they do now:
+the teacher password, then their name and PIN. Students need no password: a teacher gives them the
+[student link](#step-7-give-students-the-audio-and-videos), which plays the audio and videos only.
+
+This guide uses **Oracle Cloud's Always Free** server. It costs nothing: you get a server with 2 processors and
+12 GB memory, up to 200 GB of space and 10 TB of downloads a month, for as long as you like
+(see [Oracle's Always Free list](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)).
+It takes about an hour.
+
+> **Two rules that keep it free**
+>
+> 1. **Stay on the free account.** Never click **Upgrade** or **Upgrade to Pay As You Go**. On the free account
+>    Oracle cannot charge you: your card only proves who you are, and anything beyond the free limits simply
+>    doesn't start.
+> 2. **Only choose things marked "Always Free-eligible".** Oracle shows this label next to the free choices. Each
+>    step below says what to look for.
+>
+> In the first 30 days Oracle also gives you trial credit and shows paid choices. Ignore them, so nothing changes
+> when the trial ends.
+
+**Good to know:**
+
+- Oracle can take back a free server that is almost unused for 7 days in a row. Keep your books on the NAS or
+  a PC too, so you can set it up again if that ever happens.
+- Sometimes Oracle has no free servers left at that moment and says **Out of host capacity**. Wait an hour or try
+  the next day, then click **Create** again.
+
+#### Step 1: Make the Oracle Cloud account
+
+1. Go to [oracle.com/cloud/free](https://www.oracle.com/cloud/free/) and click **Start for free**.
+2. Fill in your details. For **Home Region**, choose **South Korea Central (Seoul)**, or **South Korea North
+   (Chuncheon)** if Seoul is not offered. **You can't change this later**, and the free server must be in this region.
+3. Add a credit or debit card (not a prepaid card). Oracle may hold about $1 to check it, and gives it back within a few days.
+4. Wait for the email that says your account is ready, and sign in.
+
+#### Step 2: Make the server
+
+1. Click the menu (☰) at the top left, then **Compute > Instances**, then **Create instance**.
+2. **Name:** `academy-bookshelf`.
+3. **Image and shape:** click **Edit** (or **Change image**):
+   - **Image:** choose **Ubuntu**, then **Canonical Ubuntu 24.04** (not "Minimal"). It shows **Always Free-eligible**.
+   - **Shape:** click **Change shape > Ampere > VM.Standard.A1.Flex**. It shows **Always Free-eligible**.
+     Set **OCPUs** to **2** and **Memory** to **12 GB**. Don't go higher.
+4. **Networking:** keep **Create new virtual cloud network** and **Create new public subnet**, and make sure
+   **Automatically assign public IPv4 address** is on.
+5. **Add SSH keys:** choose **Generate a key pair for me** and click **Save private key**. Keep this file safe
+   (for example in Documents). You need it to upload books.
+6. **Boot volume:** tick **Specify a custom boot volume size** and type **100** (GB). Anything up to 200 GB is free.
+7. Check that the summary on the right says nothing is charged, then click **Create**. After a few minutes it says
+   **Running**. Write down the **Public IP address** on the page (for example `140.238.10.20`).
+
+#### Step 3: Open the web ports
+
+1. On the server's page, under **Primary VNIC**, click the **Subnet** name, then **Security** (or **Security Lists**),
+   then **Default Security List**.
+2. Click **Add Ingress Rules** and fill in:
+   - **Source CIDR:** `0.0.0.0/0`
+   - **Destination Port Range:** `80,443`
+3. Click **Add Ingress Rules**.
+
+#### Step 4: Install the bookshelf
+
+1. At the top right of the Oracle page, click the **Cloud Shell** button (a small `>_` box). A black window opens
+   at the bottom.
+2. In the Cloud Shell window, click the gear menu (⚙) > **Upload**, and upload the private key from step 2.
+3. Paste this, with your public IP instead of `140.238.10.20`, and press Enter. Type `yes` if it asks.
+
+   ```bash
+   chmod 600 ~/ssh-key-*.key && ssh -i ~/ssh-key-*.key ubuntu@140.238.10.20
+   ```
+
+   You are now on your server. Paste these lines, one block at a time, and press Enter:
+
+   ```bash
+   # Let web visitors in (Oracle's Ubuntu blocks them by default)
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+
+   # Install Docker
+   curl -fsSL https://get.docker.com | sudo sh
+
+   # Make the book folder and the app folder
+   sudo mkdir -p /srv/bookshelf/library
+   sudo chown -R 1000:1000 /srv/bookshelf/library
+   mkdir -p ~/bookshelf && cd ~/bookshelf
+
+   # Get the server settings
+   base=https://raw.githubusercontent.com/moseseng002-lgtm/academy-bookshelf/moses/online
+   curl -fsSLO $base/docker-compose.yml
+   curl -fsSLO $base/Caddyfile
+   curl -fsSL $base/.env.example -o .env
+   ```
+
+#### Step 5: Fill in the settings
+
+Type `nano .env` and press Enter. Change each line (use the arrow keys to move):
+
+- `DOMAIN`: the web address (see below).
+- `TEACHER_PASSWORD`: the password teachers type. **Make it long**, because this site is on the internet.
+- `STUDENT_PASSWORD`: leave it empty. Students use the student link instead.
+- `SESSION_SECRET`: any long jumble of letters and numbers.
+
+Press **Ctrl+O**, **Enter**, then **Ctrl+X** to save and close.
+
+**The web address:**
+
+- **Free, no domain to buy.** Use your public IP with dashes and `.sslip.io` on the end. For `140.238.10.20`, that is
+  `DOMAIN=140-238-10-20.sslip.io`.
+- **Your own address (optional, about $12 a year).** Buy a domain (for example from Cloudflare, Gabia or Namecheap).
+  In its **DNS** settings, add an **A record**: name `books`, value your public IP. Then `DOMAIN=books.yourdomain.com`.
+
+#### Step 6: Start it
+
+```bash
+cd ~/bookshelf && sudo docker compose up -d
+```
+
+Wait a minute, then open `https://` and your address (for example `https://140-238-10-20.sslip.io`) on any computer or
+smartboard, in any building. The lock in the address bar means it is secure. It starts again by itself if the server restarts.
+
+To put the books on it:
+
+- **From the bookshelf (easiest).** Log in with the teacher password, then use **Menu > Add a book**, or **Add books from a zip file**
+  on the Manage books page, as in [Add a book](#3-add-a-book). Zip your current `library` folder's books and upload them.
+- **Many books at once.** Use [WinSCP](https://winscp.net/) on a Windows PC. Choose **SFTP**, host = your public IP,
+  user = `ubuntu`, and under **Advanced > SSH > Authentication** pick the private key from step 2 (WinSCP offers to convert it: click **OK**).
+  Then drag your book folders into `/srv/bookshelf/library`.
+
+#### Step 7: Give students the audio and videos
+
+Students don't need a password. A teacher opens **Menu > Student link** and clicks **Turn on**. It shows a link and a
+QR code. Students open the link, or scan the code with a phone, once. After that they can play every book's audio and
+videos on the **Audio** and **Videos** pages, on that phone or computer, for a year. They never see the books' pages or the answers.
+
+If the link gets shared outside the academy, click **Make a new link**. The old link and QR code stop working straight away,
+also for everyone who already used them. **Turn off** closes it for students completely.
+
+#### Keep it safe
+
+- Give the teacher password only to teachers, and change `TEACHER_PASSWORD` (in `.env`, then
+  `sudo docker compose up -d`) when a teacher leaves.
+- Every teacher should set their own PIN on the "Who's teaching?" screen.
+- Keep a copy of the books on the NAS or a PC as well.
+- If the books carry a publisher's name, remember the site can be reached from anywhere, so keep the teacher password private.
 
 ---
 
@@ -514,17 +665,25 @@ When the app is improved here on GitHub, a new version is built automatically.
 again. Stop the app (on the PC, close the black window), copy the new files over the old ones **but keep your `settings.json`**, and start it again
 (on the PC, double-click start-bookshelf.bat. On the NAS, restart the NAS).
 
+**Option D (online server):** open **Cloud Shell** on the Oracle page, connect to the server as in step 4 (the `ssh` line), and paste:
+
+```bash
+cd ~/bookshelf && sudo docker compose pull && sudo docker compose up -d
+```
+
 Your books, passwords and settings are kept. Drawings on smartboards are kept too.
 
 ---
 
 ## 6. Good to know
 
+- **The student link** (Menu > Student link) works the same on the NAS or a PC, but there only inside the academy's network.
+
 - **Keep books off GitHub.** This repository is public. Publishers' books and audio belong only on the NAS,
   never in this repository. Only the made-up sample book is stored here.
-- **Inside the academy only.** The bookshelf works on the academy's network. Do not open port 8080 on the
-  router to the internet. If you later want teachers to use it from home, ask about Synology's VPN Server
-  package first.
+- **Inside the academy only, unless you choose option D.** On the NAS or a PC, the bookshelf works on the academy's
+  network. Do not open port 8080 on the router to the internet: it has no https there. To use it from every building
+  or from home, use [an online server](#option-d-an-online-server), which adds https.
 - **Drawings are saved on each smartboard**, in that browser. They are not shared between rooms, and clearing
   the browser's data removes them.
 - **Backups.** Your books are normal files on the NAS, so include the `bookshelf` folder in your usual NAS backup
@@ -567,6 +726,7 @@ The app is deliberately small, with no build step:
 | `sample-library/` | The sample book. `tools/` has the script that made its PDF. |
 | `test/` | Server tests (`npm test`). |
 | `Dockerfile`, `docker-compose.yml` | The container recipe and the NAS settings. |
+| `online/` | Settings for an online server: the app behind [Caddy](https://caddyserver.com/), which adds https. |
 | `.github/workflows/docker.yml` | Tests the code and publishes the container image to GitHub Packages. |
 
 Run it on your own computer (needs [Node.js](https://nodejs.org/) 20 or newer):
@@ -580,7 +740,7 @@ TEACHER_PASSWORD=teacher npm start
 It reads books from `sample-library/` unless you set `LIBRARY_DIR` to another folder.
 
 Settings (environment variables): `TEACHER_PASSWORD`, `STUDENT_PASSWORD`, `SESSION_SECRET`, `SITE_NAME`,
-`LIBRARY_DIR`, `PORT` (default 3000), `SESSION_DAYS` (default 30), `TRUST_PROXY` (only if you put it behind a reverse proxy).
+`LIBRARY_DIR`, `PORT` (default 3000), `SESSION_DAYS` (default 30), `TRUST_PROXY` (behind a reverse proxy: the number of proxies, for example `1`; login cookies are then marked Secure on https).
 The same settings can go in a `settings.json` file next to `server.js` (see `settings.example.json`); environment variables win.
 `start-bookshelf.bat` (Windows) and `start-bookshelf.sh` (NAS Task Scheduler) start it without Docker. The workflow also publishes
 `academy-bookshelf.zip` (app with its packages included) as the `latest` GitHub release.

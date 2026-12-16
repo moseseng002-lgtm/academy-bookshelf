@@ -6,6 +6,7 @@ const path = require('path');
 process.env.LIBRARY_DIR = path.join(__dirname, '..', 'sample-library');
 process.env.TEACHER_PASSWORD = 'teach';
 process.env.STUDENT_PASSWORD = 'learn';
+process.env.TRUST_PROXY = '1';
 process.env.DATA_DIR = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'bookshelf-data-'));
 const app = require('../server');
 
@@ -426,4 +427,47 @@ test('the English and Korean sides each have their own books and resources', asy
     if (id) fs.rmSync(path.join(lib, id), { recursive: true, force: true });
     for (const d of ['_resources', '#deleted']) fs.rmSync(path.join(lib, d), { recursive: true, force: true });
   }
+});
+
+test('behind an https proxy the login cookies are marked Secure', async () => {
+  const plain = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'teach' }) });
+  assert.ok(!/;\s*Secure/i.test(plain.headers.get('set-cookie')));
+  const res = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https' }, body: JSON.stringify({ password: 'teach' }) });
+  const cookies = res.headers.getSetCookie();
+  assert.ok(cookies.length >= 2);
+  for (const c of cookies) assert.ok(/;\s*Secure/i.test(c), c);
+});
+
+test('the student link opens audio and videos only, and stops working when changed', async () => {
+  const { cookie: teacher } = await login('teach');
+  assert.strictEqual((await (await fetch(base + '/api/listen-link', { headers: { cookie: teacher } })).json()).code, null);
+  const { cookie: student } = await login('learn');
+  assert.strictEqual((await fetch(base + '/api/listen-link', { method: 'POST', headers: { cookie: student } })).status, 403);
+  const { code } = await (await fetch(base + '/api/listen-link', { method: 'POST', headers: { cookie: teacher } })).json();
+  assert.ok(code && code.length >= 10);
+
+  const wrong = await fetch(base + '/listen/nope', { redirect: 'manual' });
+  assert.strictEqual(wrong.headers.get('location'), '/login?link=old');
+  const open = await fetch(base + '/listen/' + code, { redirect: 'manual' });
+  assert.strictEqual(open.headers.get('location'), '/audio');
+  const cookie = open.headers.getSetCookie()[0].split(';')[0];
+
+  const res = await (await fetch(base + '/api/resources', { headers: { cookie } })).json();
+  assert.strictEqual(res.role, 'listener');
+  assert.deepStrictEqual(res.teacher, []);
+  assert.strictEqual((await fetch(base + '/library/sample-book/audio/track-01.mp3', { headers: { cookie } })).status, 200);
+  assert.strictEqual((await fetch(base + '/library/sample-book/book.pdf', { headers: { cookie } })).status, 404);
+  const books = await fetch(base + '/api/books', { headers: { cookie } });
+  assert.strictEqual(books.status, 401);
+  assert.strictEqual((await books.json()).listener, true);
+  assert.strictEqual((await fetch(base + '/api/books/sample-book', { headers: { cookie } })).status, 401);
+  assert.strictEqual((await fetch(base + '/api/listen-link', { headers: { cookie } })).status, 401);
+
+  // A new link: the old one and everyone who used it are out.
+  await fetch(base + '/api/listen-link', { method: 'POST', headers: { cookie: teacher } });
+  assert.strictEqual((await fetch(base + '/api/resources', { headers: { cookie } })).status, 401);
+  assert.strictEqual((await fetch(base + '/listen/' + code, { redirect: 'manual' })).headers.get('location'), '/login?link=old');
+  await fetch(base + '/api/listen-link', { method: 'DELETE', headers: { cookie: teacher } });
+  assert.strictEqual((await (await fetch(base + '/api/listen-link', { headers: { cookie: teacher } })).json()).code, null);
+  assert.strictEqual((await fetch(base + '/vendor/qrcode.js')).status, 200);
 });

@@ -26,6 +26,9 @@
       document.getElementById('site').textContent = me.siteName;
       document.title = 'Log in - ' + me.siteName;
     });
+    if (new URLSearchParams(location.search).get('link') === 'old') {
+      document.getElementById('error').textContent = 'This student link no longer works. Ask your teacher for the new link.';
+    }
     document.getElementById('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const error = document.getElementById('error');

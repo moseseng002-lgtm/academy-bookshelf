@@ -1,0 +1,9 @@
+# Gives the bookshelf a secure https address. DOMAIN comes from .env.
+{$DOMAIN} {
+	header {
+		# Browsers always use https for this address from now on.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy bookshelf:3000
+}
