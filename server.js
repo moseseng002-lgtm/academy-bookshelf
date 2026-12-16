@@ -62,8 +62,8 @@ function sign(value) {
   return crypto.createHmac('sha256', SESSION_SECRET).update(value).digest('base64url');
 }
 
-function makeSession(role) {
-  const expires = Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000;
+function makeSession(role, days = SESSION_DAYS) {
+  const expires = Date.now() + days * 24 * 60 * 60 * 1000;
   const value = `${role}.${expires}`;
   return `${value}.${sign(value)}`;
 }
@@ -90,15 +90,47 @@ function getRole(req) {
   if (!role || !expires || !sig) return null;
   if (!sameText(sig, sign(`${role}.${expires}`))) return null;
   if (Number(expires) < Date.now()) return null;
-  if (role !== 'teacher' && role !== 'student') return null;
-  return role;
+  if (role === 'teacher' || role === 'student') return role;
+  // Students who opened the student link: "listener-<tag>". A new link (or turning it off) changes the tag.
+  if (role.startsWith('listener-') && listenLink.tag && sameText(role.slice(9), listenLink.tag)) return 'listener';
+  return null;
 }
 
+// Books, answers and teachers' pages need the teacher or student password. The student link only opens
+// the Audio and Videos pages (see allowListener), so a listener is sent there instead.
 function requireLogin(req, res, next) {
+  const role = getRole(req);
+  if (role === 'listener') return res.status(401).json({ error: 'This page needs a password.', listener: true });
+  if (!role) return res.status(401).json({ error: 'Please log in.' });
+  req.role = role;
+  next();
+}
+function allowListener(req, res, next) {
   const role = getRole(req);
   if (!role) return res.status(401).json({ error: 'Please log in.' });
   req.role = role;
   next();
+}
+
+// ---------------------------------------------------------------------------
+// The student link: students open /listen/<code> once (by link or QR code) and can then play the
+// books' audio and videos, with no password. No PDFs, no answers. Teachers make, change or turn off
+// the link from the Menu. Kept in the data folder as listen-link.json.
+// ---------------------------------------------------------------------------
+const LISTEN_DAYS = 365;
+const listenLink = { code: null, tag: null };
+function setListenCode(code) {
+  listenLink.code = code || null;
+  listenLink.tag = code ? sign(`listen.${code}`).slice(0, 16) : null;
+}
+const listenFile = async () => path.join(await getDataDir(), 'listen-link.json');
+// Read once the whole file has loaded (the data folder helpers are further down).
+const listenReady = new Promise((resolve) => setImmediate(resolve)).then(async () => {
+  try { setListenCode((await readJson(await listenFile(), {})).code); } catch { /* no data folder yet */ }
+});
+async function saveListenCode(code) {
+  await writeJson(await listenFile(), { code: code || null });
+  setListenCode(code);
 }
 
 // Slow down password guessing: 10 wrong tries per address per 10 minutes.
@@ -377,6 +409,47 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
 const AUDIO_EXT = ['.mp3', '.m4a', '.aac', '.wav', '.ogg'];
 const VIDEO_EXT = ['.mp4', '.m4v', '.webm', '.mov'];
 const MEDIA_EXT = [...AUDIO_EXT, ...VIDEO_EXT];
+
+app.get('/listen/:code', async (req, res) => {
+  await listenReady;
+  const ip = req.ip || 'unknown';
+  if (tooManyTries(ip)) return res.status(429).send('Too many wrong tries. Please wait 10 minutes.');
+  if (!listenLink.code || !sameText(String(req.params.code), listenLink.code)) {
+    noteFailedLogin(ip);
+    return res.redirect('/login?link=old');
+  }
+  const role = getRole(req);
+  // Someone already logged in with a password keeps their login.
+  if (role !== 'teacher' && role !== 'student') {
+    res.setHeader('Set-Cookie', [
+      `${COOKIE_NAME}=${encodeURIComponent(makeSession(`listener-${listenLink.tag}`, LISTEN_DAYS))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${LISTEN_DAYS * 86400}`,
+      profileCookie(null),
+    ]);
+  }
+  res.redirect('/audio');
+});
+
+// For teachers: the student link (null when it is off), a new one, or turn it off.
+app.get('/api/listen-link', requireTeacher, async (req, res) => {
+  await listenReady;
+  res.json({ code: listenLink.code });
+});
+app.post('/api/listen-link', requireTeacher, async (req, res) => {
+  try {
+    await saveListenCode(crypto.randomBytes(9).toString('base64url'));
+    res.json({ code: listenLink.code });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
+app.delete('/api/listen-link', requireTeacher, async (req, res) => {
+  try {
+    await saveListenCode(null);
+    res.json({ code: null });
+  } catch (err) {
+    res.status(500).json({ error: explainWriteError(err) });
+  }
+});
 
 function requireTeacher(req, res, next) {
   requireLogin(req, res, () => {
@@ -1050,7 +1123,7 @@ async function listTests(side) {
     .sort((a, b) => a.group.localeCompare(b.group, undefined, { numeric: true }));
 }
 
-app.get('/api/resources', requireLogin, async (req, res) => {
+app.get('/api/resources', allowListener, async (req, res) => {
   const teacher = req.role === 'teacher';
   const side = reqSide(req);
   res.json({
@@ -1114,15 +1187,17 @@ const serveResources = (side) => (req, res, next) => {
   if (parts.some((p) => isHiddenName(p))) return res.status(404).end();
   express.static(path.join(resRoot(side), conf.folder), { dotfiles: 'deny', index: false, fallthrough: false, maxAge: '1h' })(req, res, next);
 };
-app.use('/resources-files/korean/:area', requireLogin, serveResources('korean'));
-app.use('/resources-files/:area', requireLogin, serveResources('english'));
+app.use('/resources-files/korean/:area', allowListener, serveResources('korean'));
+app.use('/resources-files/:area', allowListener, serveResources('english'));
 
 // Book files (PDF, audio, video). Supports seeking in audio/video.
 app.use(
   '/library',
-  requireLogin,
+  allowListener,
   (req, res, next) => {
     const parts = req.path.split('/').filter(Boolean);
+    // With the student link: only sound and video files, never the PDFs.
+    if (req.role === 'listener' && !MEDIA_EXT.includes(path.extname(req.path).toLowerCase())) return res.status(404).end();
     if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || /^book\.json/i.test(p)) || decodeURIComponent(parts[0] || '') === '_resources') {
       return res.status(404).end();
     }
@@ -1133,6 +1208,8 @@ app.use(
 
 // PDF.js (the PDF reader engine), served from our own server so it works offline.
 const pdfjsDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+// Draws the student link's QR code in the browser.
+app.get('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator'), { maxAge: '7d' }));
 app.use('/vendor/pdfjs', express.static(path.join(pdfjsDir, 'legacy', 'build'), { maxAge: '7d' }));
 app.use('/vendor/pdfjs/cmaps', express.static(path.join(pdfjsDir, 'cmaps'), { maxAge: '7d' }));
 app.use('/vendor/pdfjs/standard_fonts', express.static(path.join(pdfjsDir, 'standard_fonts'), { maxAge: '7d' }));
@@ -1319,7 +1396,7 @@ app.delete('/api/teachers/:id', requireTeacher, async (req, res) => {
 
 // The chosen teacher's saved things. Only these kinds of keys are kept.
 const PROFILE_KEY = /^(recent-books|bar-side|shelf-tab|audio-group|notes-hidden|side|lang|(last|spread|marks|notes|tools|folds):[^\n]{1,300})$/;
-app.get('/api/teachers/me/data', requireLogin, async (req, res) => {
+app.get('/api/teachers/me/data', allowListener, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.role !== 'teacher') return res.json({ role: req.role, teacher: null });
   try {

@@ -361,11 +361,12 @@ function showLoadError(target, err, retry) {
 async function api(url, options) {
   url = withSide(url);
   const res = await connection.fetch(url, Object.assign({ credentials: 'same-origin' }, options));
+  const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !url.includes('/api/login')) {
-    location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+    // A student who came in by the student link can only use Audio and Videos.
+    location.href = data.listener ? '/audio' : '/login?next=' + encodeURIComponent(location.pathname + location.search);
     throw new Error('Not logged in');
   }
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Something went wrong');
   return data;
 }
@@ -440,7 +441,7 @@ function sectionNav(active, role) {
   }
   if (role) { try { localStorage.setItem('nav-role', role); } catch (e) { /* private mode */ } }
   const items = [
-    ['books', '/', 'book', 'Books'],
+    role === 'listener' ? null : ['books', '/', 'book', 'Books'],
     ['videos', '/videos', 'video', 'Videos'],
     ['audio', '/audio', 'audio', 'Audio'],
     role === 'teacher' ? ['teacher', '/resources', 'folder', 'Teacher<span class="tab-more"> resources</span>'] : null,
@@ -517,8 +518,17 @@ function fitTopbar() {
 // The usual Menu: book tools for teachers, the class tools, and Log out.
 function pageMenu(data) {
   const manage = data && data.canManage;
+  if (data && data.role === 'listener') {
+    // Students who came in by the student link: no class tools, and a way in for teachers.
+    makeMenu(document.getElementById('menuBtn'), [
+      languageMenuItem(),
+      { label: 'Teacher log in', icon: 'logout', href: '/login' },
+    ]);
+    return;
+  }
   const teacher = manage || (data && data.role === 'teacher') || isTeacherHere();
   makeMenu(document.getElementById('menuBtn'), [
+    teacher && window.UI && { label: 'Student link', icon: 'link', onClick: studentLinkDialog },
     manage && { label: 'Add a book', icon: 'plus', href: '/manage#add' },
     manage && { label: 'Manage books', icon: 'gear', href: '/manage' },
     teacher && { label: 'Tests', icon: 'test', href: '/tests' },
@@ -528,6 +538,55 @@ function pageMenu(data) {
     ...teacherMenuItems(),
     { label: 'Log out', icon: 'logout', onClick: logout },
   ]);
+}
+
+// The student link: students open it once (or scan its QR code) and can play the audio and videos
+// without a password. Teachers can make a new one (the old one stops working) or turn it off.
+async function studentLinkDialog() {
+  const s = UI.sheet({ title: 'Student link', side: false, body: '<div class="empty loading-state" role="status">Loading...</div>' });
+  const draw = (code) => {
+    const url = code ? `${location.origin}/listen/${code}` : '';
+    s.body.innerHTML = code
+      ? `<p>Students open this link, or scan the code with a phone, to play the books' audio and videos. No password, and no books or answers.</p>
+         <div class="student-qr" id="studentQr"></div>
+         <p class="student-url"><input readonly value="${escapeHtml(url)}" aria-label="Student link"></p>
+         <div class="form-actions">
+           <button class="btn" data-act="copy" type="button">${icon('copy')}<span>Copy link</span></button>
+           <button class="btn secondary" data-act="new" type="button">Make a new link</button>
+           <button class="btn secondary" data-act="off" type="button">Turn off</button>
+         </div>
+         <p class="hint">Make a new link if it was shared outside the academy. The old link and QR code then stop working.</p>`
+      : `<p>The student link is off. Turn it on to let students play the books' audio and videos with a link or QR code, without a password.</p>
+         <div class="form-actions"><button class="btn" data-act="new" type="button">Turn on</button></div>`;
+    if (code) showQr(s.body.querySelector('#studentQr'), url);
+  };
+  const act = async (method) => {
+    try { draw((await api('/api/listen-link', { method })).code); } catch (err) { s.body.insertAdjacentHTML('beforeend', `<p class="error">${escapeHtml(err.message)}</p>`); }
+  };
+  s.body.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'copy') {
+      const input = s.body.querySelector('.student-url input');
+      try { await navigator.clipboard.writeText(input.value); } catch (err) { input.select(); document.execCommand('copy'); }
+      b.querySelector('span').textContent = 'Copied';
+    } else if (b.dataset.act === 'new') act('POST');
+    else if (b.dataset.act === 'off') act('DELETE');
+  });
+  act('GET');
+}
+function showQr(el, text) {
+  const draw = () => {
+    const qr = window.qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    el.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  };
+  if (window.qrcode) return draw();
+  const sc = document.createElement('script');
+  sc.src = '/vendor/qrcode.js';
+  sc.onload = draw;
+  document.head.appendChild(sc);
 }
 
 function isTeacherHere() {

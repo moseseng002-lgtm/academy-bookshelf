@@ -21,6 +21,7 @@ web browser. Nothing is put on the internet, unless you choose to run it on [an 
 - Show answers: typed answers appear in red on the page (teachers only), and you can tap each one to hide it again.
 - Move the toolbar to the bottom, left or right of the screen, so it is easy to reach.
 - A teacher password, and an optional student password that never shows answers.
+- A student link (and QR code) that lets students play the books' audio and videos with no password, but never see the books or answers.
 
 ---
 
@@ -245,6 +246,15 @@ in any building. The lock in the address bar means it is secure. It starts again
 - **Many books at once.** Use [WinSCP](https://winscp.net/) on a Windows PC. On the Lightsail **Account** page, under **SSH keys**,
   download the default key for Seoul. In WinSCP, choose **SFTP**, host = your static IP, user = `ubuntu`, and under
   **Advanced > SSH > Authentication** pick the key file. Then drag your book folders into `/srv/bookshelf/library`.
+
+#### Step 7: Give students the audio and videos
+
+Students don't need a password. A teacher opens **Menu > Student link** and clicks **Turn on**. It shows a link and a
+QR code. Students open the link, or scan the code with a phone, once. After that they can play every book's audio and
+videos on the **Audio** and **Videos** pages, on that phone or computer, for a year. They never see the books' pages or the answers.
+
+If the link gets shared outside the academy, click **Make a new link**. The old link and QR code stop working straight away,
+also for everyone who already used them. **Turn off** closes it for students completely.
 
 #### Keep it safe
 
@@ -610,6 +620,8 @@ Your books, passwords and settings are kept. Drawings on smartboards are kept to
 ---
 
 ## 6. Good to know
+
+- **The student link** (Menu > Student link) works the same on the NAS or a PC, but there only inside the academy's network.
 
 - **Keep books off GitHub.** This repository is public. Publishers' books and audio belong only on the NAS,
   never in this repository. Only the made-up sample book is stored here.

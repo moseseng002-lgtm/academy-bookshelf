@@ -35,7 +35,7 @@
     for (const g of groups) {
       const section = document.createElement('section');
       section.className = 'shelf';
-      section.innerHTML = `<h2><span class="fold-title">${escapeHtml(g.group)}</span>${g.book ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}</h2>`;
+      section.innerHTML = `<h2><span class="fold-title">${escapeHtml(g.group)}</span>${g.book && !(data && data.role === 'listener') ? ` <a class="group-link" href="/reader?book=${encodeURIComponent(g.book)}">Open the book</a>` : ''}</h2>`;
       const row = document.createElement('div');
       row.className = isVideos ? 'video-grid' : 'file-list';
       for (const it of g.items) row.appendChild(isVideos ? videoCard(g, it) : fileRow(g, it));

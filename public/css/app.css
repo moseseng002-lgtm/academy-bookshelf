@@ -812,3 +812,9 @@ body.has-player .net-banner { bottom: 170px; }
   .video-grid { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); }
   .net-banner { font-size: 20px; width: min(900px, calc(100% - 24px)); }
 }
+
+/* The student link dialog: a QR code big enough to scan from the back of the room */
+.student-qr { display: flex; justify-content: center; margin: 16px 0; }
+.student-qr svg { width: min(320px, 70vw); height: auto; background: #fff; border-radius: 12px; }
+.student-url input { width: 100%; font-size: 16px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+.sheet .form-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 12px; }
