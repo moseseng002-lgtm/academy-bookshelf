@@ -17,6 +17,8 @@
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     display: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     shelves: '<path d="M4 4v16M20 4v16M4 9h16M4 15h16"/>',
+    pin: '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v6"/>',
+    keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   });
 
   // ---------------------------------------------------------------- Preferences (this smartboard only)
@@ -164,13 +166,42 @@
           ['contrast', 'High contrast', '<span class="swatch-preview contrast"><i></i><b><span></span><span></span></b></span>'],
         ])}
       </section>
-      ${extraSettings.map((s) => `<section class="setting"><h3>${escapeHtml(s.title)}</h3>${s.help ? `<p>${escapeHtml(s.help)}</p>` : ''}${choiceGroup(s.name, s.options, 'two')}</section>`).join('')}`;
+      ${extraSettings.map((s) => `<section class="setting"><h3>${escapeHtml(s.title)}</h3>${s.help ? `<p>${escapeHtml(s.help)}</p>` : ''}${choiceGroup(s.name, s.options, 'two')}</section>`).join('')}
+      <button class="btn secondary shortcuts-btn" type="button">${icon('keyboard')}<span>Keyboard shortcuts</span></button>`;
     const s = sheet({ title: 'Display', body });
+    s.body.querySelector('.shortcuts-btn').addEventListener('click', openShortcuts);
     s.body.addEventListener('change', (e) => {
       if (e.target.matches('input[type=radio]')) setPref(e.target.name, e.target.value);
     });
     return s;
   }
+
+  // ---------------------------------------------------------------- Keyboard shortcuts
+  // "?" (or the button under Display) lists them. Pages add their own with UI.addShortcuts(title, rows),
+  // rows being [[keys...], 'what it does'].
+  const shortcutGroups = [];
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  function addShortcuts(title, rows) { shortcutGroups.push({ title, rows }); }
+  function openShortcuts() {
+    const keys = (list) => list.map((k) => (k === '…' || k === '+' ? `<span class="kbd-sep">${k}</span>` : `<kbd>${escapeHtml(k)}</kbd>`)).join('');
+    const groups = [{ title: 'Everywhere', rows: [
+      [['/'], 'Search'],
+      [[mac ? '⌘' : 'Ctrl', '+', 'K'], 'Search, even while typing in another box'],
+      [['Esc'], 'Close the top drawer or menu'],
+      [['?'], 'Show these shortcuts'],
+    ] }, ...shortcutGroups];
+    const body = groups.map((g) => `<section class="setting"><h3>${escapeHtml(g.title)}</h3><dl class="shortcut-list">${g.rows.map(([k, text]) => `<dt>${keys(k)}</dt><dd>${escapeHtml(text)}</dd>`).join('')}</dl></section>`).join('')
+      + '<p class="shortcut-note">Shortcuts never fire while you type in a box.</p>';
+    return sheet({ title: 'Keyboard shortcuts', body });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || sheetStack.length) return;
+    const t = e.target;
+    if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
+    if (!document.querySelector('.topbar')) return;
+    e.preventDefault();
+    openShortcuts();
+  });
 
   // ---------------------------------------------------------------- Top bar
   function setupTopbar() {
@@ -188,13 +219,26 @@
       search.setAttribute('aria-label', search.getAttribute('placeholder') || 'Search');
       const mark = () => box.classList.toggle('has-text', Boolean(search.value));
       search.addEventListener('input', mark);
-      document.addEventListener('keydown', (e) => {
-        if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
-        const t = e.target;
-        if (t.closest && t.closest('input, textarea, select, [contenteditable], .sheet')) return;
-        e.preventDefault();
+      const jump = () => {
+        // An open menu would sit over the search box: close it first.
+        document.querySelectorAll('.menu:not(.hidden)').forEach((m) => m.classList.add('hidden'));
         search.focus();
         search.select();
+      };
+      document.addEventListener('keydown', (e) => {
+        const t = e.target;
+        // Ctrl+K (Cmd+K on a Mac) works from anywhere, even inside another box, since it types nothing.
+        // Not while a drawer is open: the drawer keeps the keyboard until it is closed.
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+          if (sheetStack.length) return;
+          e.preventDefault();
+          jump();
+          return;
+        }
+        if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (t.closest && t.closest('input, textarea, select, [contenteditable], .sheet')) return;
+        e.preventDefault();
+        jump();
       });
       // Escape in the search box: an open menu closes first; then the words are cleared (with Undo);
       // pressed again on an empty box, the cursor leaves the box. Nothing else on the page changes.
@@ -243,6 +287,10 @@
     setPref,
     openDisplay,
     addSetting: (s) => extraSettings.push(s),
+    addShortcuts,
+    openShortcuts,
+    // True while a drawer or dialog is open (including one still sliding in or out).
+    sheetOpen: () => sheetStack.length > 0,
     notify,
   };
 })();

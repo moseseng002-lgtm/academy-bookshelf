@@ -350,11 +350,11 @@ test('each teacher picks their name with a PIN and gets their own saved things',
   assert.ok(!JSON.stringify(list).includes('salt'));
 
   // Kim's things are saved and come back; unknown keys are ignored.
-  const put = await call(kimCookie, 'PUT', '/api/teachers/me/data', { set: { 'recent-books': '[{"id":"sample-book","page":3}]', 'last:sample-book': '3', 'ink:x:1': 'no', evil: 'x' } });
+  const put = await call(kimCookie, 'PUT', '/api/teachers/me/data', { set: { 'recent-books': '[{"id":"sample-book","page":3}]', 'last:sample-book': '3', 'pinned-books': '["sample-book"]', 'ink:x:1': 'no', evil: 'x' } });
   assert.strictEqual(put.status, 200);
   me = await (await call(kimCookie, 'GET', '/api/teachers/me/data')).json();
   assert.strictEqual(me.teacher.name, 'Ms. Kim');
-  assert.deepStrictEqual(Object.keys(me.data).sort(), ['last:sample-book', 'recent-books']);
+  assert.deepStrictEqual(Object.keys(me.data).sort(), ['last:sample-book', 'pinned-books', 'recent-books']);
 
   // Lee: a wrong PIN is refused; the right one gives Lee's (empty) things, not Kim's.
   assert.strictEqual((await call(teacher.cookie, 'POST', `/api/teachers/${lee.id}/select`, { pin: '0000' })).status, 403);

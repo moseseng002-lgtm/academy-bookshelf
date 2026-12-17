@@ -203,6 +203,17 @@
     'book.json has a mistake in it. Fix it first.': 'book.json에 오류가 있습니다. 먼저 고치세요.',
     'Reset all': '모두 초기화', 'Undo': '되돌리기', 'Search cleared': '검색을 지웠습니다',
     'Showing all books again': '모든 책을 다시 보여 줍니다', 'Change undone': '변경을 되돌렸습니다',
+    // Today's lesson and keyboard shortcuts
+    "Today's lesson": '오늘의 수업', 'to open': '키로 열기', 'Unpin': '고정 해제',
+    "Pin to Today's lesson": '오늘의 수업에 고정', "Unpin from Today's lesson": '오늘의 수업에서 고정 해제',
+    "Today's lesson cleared": '오늘의 수업을 비웠습니다', "Today's lesson holds 9 books. Unpin one first.": '오늘의 수업에는 9권까지 넣을 수 있습니다. 먼저 한 권을 빼세요.',
+    'Keyboard shortcuts': '키보드 단축키', 'Everywhere': '모든 화면', 'Search, even while typing in another box': '검색 (다른 칸에 입력하는 중에도)',
+    'Close the top drawer or menu': '맨 위의 창이나 메뉴 닫기', 'Show these shortcuts': '이 단축키 보기',
+    "Open a book from Today's lesson": '오늘의 수업에서 책 열기', 'In the search box: open the first book found': '검색 칸에서: 처음 찾은 책 열기',
+    'In the search box: move to the books': '검색 칸에서: 책 목록으로 이동', 'Move between books': '책 사이 이동',
+    'Pin or unpin the selected book': '선택한 책 고정 또는 해제', 'Details of the selected book': '선택한 책 정보',
+    'Close the top drawer or menu, then clear the search, then show all books': '창이나 메뉴 닫기, 그다음 검색 지우기, 그다음 모든 책 보기',
+    'Shortcuts never fire while you type in a box.': '칸에 글자를 입력하는 동안에는 단축키가 작동하지 않습니다.',
   });
 
   // Text that has a part which changes, such as a name or a number.
@@ -219,6 +230,11 @@
     [/^Saved "(.+)"$/, '"$1" 저장됨'],
     [/^Continue on page (\d+)$/, '$1쪽부터 이어서 보기'],
     [/^Details: (.+)$/, '자세히: $1'],
+    [/^Pin to Today's lesson: (.+)$/, '오늘의 수업에 고정: $1'],
+    [/^Unpin from Today's lesson: (.+)$/, '오늘의 수업에서 고정 해제: $1'],
+    [/^Unpin: (.+)$/, '고정 해제: $1'],
+    [/^Unpinned (.+)$/, '고정 해제함: $1'],
+    [/^Pinned to Today's lesson \(key (\d)\)$/, '오늘의 수업에 고정함 ($1번 키)'],
     [/^For example: (.+)$/, '예: $1'],
     [/^Hello, (.+)$/, '안녕하세요, $1'],
     [/^(\d+) minutes ago$/, '$1분 전'],
