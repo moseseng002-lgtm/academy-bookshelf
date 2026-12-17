@@ -1,0 +1,53 @@
+/* Library insights (js/insights.js): a compact centred window with plain CSS bars. */
+.sheet.center.insights { width: min(600px, calc(100vw - 32px)); }
+.insights .sheet-body { display: grid; gap: var(--s-5); }
+.insights h3 { margin: 0 0 var(--s-2); font-size: var(--fs-sm); font-weight: 650; color: var(--fg); }
+.insights h3 small { font-weight: 450; color: var(--fg-3); margin-left: var(--s-1); }
+.ins-empty { margin: 0; color: var(--fg-3); font-size: var(--fs-sm); }
+
+/* Four numbers across the top */
+.ins-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+.ins-tile { display: flex; flex-direction: column; gap: 2px; padding: var(--s-3); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
+.ins-tile b { font-size: var(--fs-xl); line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--fg); }
+.ins-tile span { font-size: var(--fs-xs); color: var(--fg-2); }
+.ins-meter { display: block; height: 4px; margin-top: var(--s-1); border-radius: var(--r-pill); background: var(--border); overflow: hidden; }
+.ins-meter > span { display: block; height: 100%; width: var(--w); border-radius: inherit; background: var(--accent); }
+
+/* Bars: label | track | value */
+.ins-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ins-bars li { display: grid; grid-template-columns: minmax(0, 11em) 1fr 2.5em; align-items: center; gap: var(--s-3); font-size: var(--fs-sm); }
+.ins-label { color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ins-label a { color: inherit; text-decoration: none; }
+.ins-label a:hover { color: var(--accent-soft-fg); text-decoration: underline; }
+.ins-track { height: 12px; }
+.ins-bar { display: block; height: 100%; width: var(--w); background: var(--accent); border-radius: 0 4px 4px 0; transform-origin: left; animation: ins-grow var(--t-slow) var(--ease-out) both; }
+.ins-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); font-weight: 600; }
+@keyframes ins-grow { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .ins-bar { animation: none; } }
+
+/* Level pills */
+.ins-pills { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ins-pills li { display: inline-flex; box-sizing: border-box; height: 28px; margin: 0; line-height: 1; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-soft-fg); font-size: var(--fs-xs); }
+.ins-pills li b { min-width: 1.8em; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface); color: var(--fg); text-align: center; font-variant-numeric: tabular-nums; }
+.ins-pills li.ins-muted { background: var(--surface-2); color: var(--fg-2); }
+.ins-pills li.ins-muted:not(:has(b)) { padding-right: 10px; }
+
+/* Reset, with its confirmation in place */
+.ins-reset { padding-top: var(--s-4); border-top: 1px solid var(--border); }
+.ins-reset-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
+.ins-reset-row .btn { flex-shrink: 0; white-space: nowrap; }
+.ins-reset-row h3 { margin-bottom: 2px; }
+.ins-reset-row .hint { margin: 0; font-size: var(--fs-xs); color: var(--fg-3); }
+.ins-confirm { padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--red-soft); color: var(--fg); font-size: var(--fs-sm); }
+.ins-confirm p { margin: 0 0 var(--s-2); }
+.ins-confirm ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.ins-confirm .form-actions { margin-top: var(--s-3); }
+
+:root[data-theme="contrast"] .ins-bar, :root[data-theme="contrast"] .ins-meter > span { background: #000; }
+:root[data-theme="contrast"] .ins-tile, :root[data-theme="contrast"] .ins-pills li { border: 1px solid #000; }
+
+@media (max-width: 520px) {
+  .ins-tiles { grid-template-columns: repeat(2, 1fr); }
+  .ins-bars li { grid-template-columns: minmax(0, 8em) 1fr 2.2em; }
+  .ins-reset-row { flex-direction: column; align-items: flex-start; }
+}
