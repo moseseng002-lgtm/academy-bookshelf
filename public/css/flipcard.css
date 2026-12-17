@@ -1,0 +1,104 @@
+/* ================================================================
+   "Flip to inspect" book cards. Works with /js/flipcard.js.
+   Load after theme.css and depth.css (it wins over their hover and tilt rules while a card is turned).
+
+   The front (.book-cover) and the back (.flip-back) are two faces of the same size in the same place.
+   Each turns around its own middle with its own perspective(), and backface-visibility: hidden hides
+   whichever face points away. (.book-link isolates its children for the cover glow, which would flatten
+   a shared preserve-3d parent, so each face carries its perspective itself.)
+   Only transform and opacity change, so nothing around the card moves.
+   ================================================================ */
+
+.book-card { --flip-ms: 600ms; --flip-persp: 1000px; }
+
+/* The layer has exactly the cover's box (the cover is the first thing in the card, full width, 3:4). */
+.flip-layer { position: absolute; z-index: 4; top: 0; left: 0; width: 100%; aspect-ratio: 3 / 4; pointer-events: none; }
+.view-list .flip-layer, .view-spine .flip-layer { display: none; }
+
+/* ---------------------------------------------------------------- The Flip badge (bottom-right corner) */
+.flip-toggle {
+  position: absolute; right: var(--s-2); bottom: var(--s-2); z-index: 2; pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 8px; border: 0; border-radius: var(--r-pill);
+  font: inherit; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .02em; cursor: pointer;
+  background: rgba(255, 255, 255, .92); color: #1b2132; box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), background-color var(--t-fast);
+}
+.flip-toggle svg.icon { width: 16px; height: 16px; }
+.flip-toggle:hover { background: #fff; }
+.flip-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (hover: none) { .flip-toggle { height: 40px; padding: 0 12px 0 10px; font-size: var(--fs-sm); } }
+:root[data-theme="contrast"] .flip-toggle { background: #fff; color: #000; box-shadow: inset 0 0 0 2px #000; }
+/* The "Open" pill on hover sits a little higher, so the two never overlap */
+.shelf-wrap:not(.view-list) .book-card .cover-overlay { padding-bottom: 48px; }
+.book-card.flipped .flip-toggle { opacity: 0; transform: scale(.85); pointer-events: none; }
+
+/* ---------------------------------------------------------------- Back cover */
+.flip-back {
+  position: absolute; inset: 0; pointer-events: auto; overflow: hidden;
+  display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4) var(--s-4) var(--s-3) var(--s-3);
+  /* A back cover is mirrored: the spine is on the right */
+  border-radius: var(--r-md) var(--r-sm) var(--r-sm) var(--r-md);
+  background: var(--surface);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c, #2b3b5e) 16%, var(--surface)) 0%, var(--surface) 70%);
+  color: var(--fg); text-align: left; box-shadow: var(--cover-shadow), inset 0 0 0 1px var(--border);
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  transform: perspective(var(--flip-persp)) rotateY(-180deg);
+  visibility: hidden;
+  transition: transform var(--flip-ms) var(--ease-out), visibility 0s linear var(--flip-ms);
+}
+.flip-back::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 10px; pointer-events: none;
+  background: linear-gradient(270deg, rgba(0, 0, 0, .16) 0, rgba(255, 255, 255, .18) 3px, rgba(0, 0, 0, .08) 7px, rgba(0, 0, 0, 0) 10px), var(--c, #2b3b5e); opacity: .9; }
+:root[data-theme="dark"] .flip-back { background: var(--surface-2); background: linear-gradient(160deg, color-mix(in srgb, var(--c, #2b3b5e) 30%, var(--surface-2)) 0%, var(--surface-2) 75%); }
+:root[data-theme="contrast"] .flip-back { background: #fff; box-shadow: inset 0 0 0 2px #000; }
+.book-card.flipped .flip-back { transform: perspective(var(--flip-persp)) rotateY(0deg); visibility: visible; transition-delay: 0s; }
+
+.flip-head { display: flex; flex-direction: column; gap: 4px; padding-right: var(--s-2); min-width: 0; }
+.flip-series { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flip-title { margin: 0; font-size: var(--fs-md); line-height: 1.25; font-weight: 750; letter-spacing: -.01em; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.flip-head .book-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.flip-head .badge { padding: 1px 8px; font-size: 11.5px; }
+.flip-notes {
+  flex: 1 1 0; min-height: 0; margin: 0; padding-right: var(--s-2); font-size: 13.5px; line-height: 1.45; color: var(--fg-2); overflow: hidden;
+  /* Long notes fade out at the bottom instead of being cut mid-line */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+.flip-notes.no-notes { font-style: italic; color: var(--fg-3); }
+.flip-actions { display: flex; flex-direction: column; gap: 4px; padding-right: var(--s-2); }
+.flip-actions .btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; margin: 0; padding: 0 10px; font-size: var(--fs-sm); text-decoration: none; white-space: nowrap; }
+.flip-actions .flip-return { min-height: 34px; }
+.flip-actions svg.icon { width: 16px; height: 16px; }
+:root[data-size="large"] .flip-title { font-size: var(--fs-lg); }
+:root[data-size="large"] .flip-notes { font-size: 15px; }
+
+/* ---------------------------------------------------------------- The front turns away */
+/* Same selectors as depth.css / theme.css hover and tilt rules (loaded later, so these win). */
+.shelf-wrap:not(.view-list) .book-card .book-cover { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.shelf-wrap:not(.view-list) .book-card.flipped .book-cover,
+.shelf-wrap:not(.view-list) .book-card.flipped:hover .book-cover,
+.shelf-wrap:not(.view-list) .book-card.flipped .book-link:focus-visible .book-cover {
+  transform: perspective(var(--flip-persp)) rotateY(180deg); box-shadow: var(--cover-shadow);
+}
+/* The turn itself is slower than the hover lift, both ways */
+.shelf-wrap:not(.view-list) .book-card.flipping .book-cover,
+.shelf-wrap:not(.view-list) .book-card.flipping.tilting .book-cover { transition: transform var(--flip-ms) var(--ease-out), box-shadow var(--flip-ms) var(--ease-out), opacity var(--flip-ms) var(--ease); }
+/* While turned: no glow, no hover "Open" pill, and the pin and (i) step aside for the back cover */
+.shelf-wrap:not(.view-list) .book-card.flipped .cover-glow,
+.shelf-wrap:not(.view-list) .book-card.flipped:hover .cover-glow { opacity: 0; visibility: hidden; }
+.shelf-wrap .book-card.flipped .book-pin,
+.shelf-wrap .book-card.flipped .book-info { opacity: 0; visibility: hidden; pointer-events: none; }
+.shelf-wrap .book-card.flipped .cover-overlay { opacity: 0; }
+.shelf-wrap .book-card.flipped:hover .book-title { color: var(--fg); }
+
+/* ---------------------------------------------------------------- Reduce motion: a quick cross-fade, no spin */
+@media (prefers-reduced-motion: reduce) {
+  .flip-back { transform: none; opacity: 0; transition: opacity 180ms var(--ease), visibility 0s linear 180ms; transition-duration: 180ms, 0s !important; }
+  .book-card.flipped .flip-back { transform: none; opacity: 1; transition-delay: 0s; }
+  .shelf-wrap:not(.view-list) .book-card .book-cover { transition: opacity 180ms var(--ease) !important; }
+  .shelf-wrap:not(.view-list) .book-card.flipped .book-cover,
+  .shelf-wrap:not(.view-list) .book-card.flipped:hover .book-cover,
+  .shelf-wrap:not(.view-list) .book-card.flipped .book-link:focus-visible .book-cover { transform: none; opacity: 0; }
+  .flip-toggle { transition: none; }
+}

@@ -1,0 +1,163 @@
+/* ================================================================
+   Spotlight banner (top of the bookshelf). Works with /js/spotlight.js.
+   Load after theme.css and depth.css.
+
+   - The banner is always dark (a blurred, darkened copy of the cover), in Light and Dark alike, so the
+     white text stays sharp on a classroom projector. High contrast uses plain black instead.
+   - The banner has one fixed height (and one for the thin collapsed bar). Slides sit on top of each
+     other inside it and only fade, so changing slides never moves the shelf below.
+   - Only transform and opacity animate.
+   ================================================================ */
+
+.recent-wrap { --spot-h: clamp(300px, 24vw, 380px); --spot-mini-h: 64px; --spot-pad: 28px; }
+:root[data-size="large"] .recent-wrap { --spot-h: clamp(340px, 28vw, 440px); --spot-mini-h: 72px; }
+
+.spotlight {
+  position: relative; isolation: isolate; overflow: hidden; contain: layout paint;
+  height: var(--spot-h); margin: var(--s-6) var(--spot-pad) 0;
+  border-radius: var(--r-xl); background: #0d111c; color: #fff;
+  box-shadow: var(--shadow-lg);
+}
+:root[data-theme="dark"] .spotlight { box-shadow: var(--shadow-lg), 0 0 0 1px var(--border); }
+.spotlight.collapsed { height: var(--spot-mini-h); box-shadow: var(--shadow-md); }
+.recent-wrap.after-today .spotlight { margin-top: var(--s-2); }
+
+/* ---------------------------------------------------------------- Backdrop */
+.spot-backdrops { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.spot-bg {
+  position: absolute; inset: -48px;
+  /* The cover once it has loaded (set by spotlight.js), over a gradient of the book's colour */
+  background: var(--spot-img, none) center / cover no-repeat, linear-gradient(135deg, var(--c, #2b3b5e) 0%, #151b2b 70%, #0b0e17 100%);
+  filter: blur(36px) saturate(1.3);
+  opacity: 0; visibility: hidden; transform: scale(1.06);
+  transition: opacity .7s var(--ease), transform 1.2s var(--ease-out), visibility 0s linear .7s;
+}
+.spot-bg.active { opacity: 1; visibility: visible; transform: scale(1); transition-delay: 0s; }
+/* The dark tint that keeps the white text readable, strongest behind the text */
+.spot-tint {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(8, 11, 20, .55) 0%, rgba(8, 11, 20, .80) 28%, rgba(8, 11, 20, .72) 70%, rgba(8, 11, 20, .55) 100%),
+    linear-gradient(0deg, rgba(8, 11, 20, .55) 0%, rgba(8, 11, 20, 0) 45%);
+}
+
+/* ---------------------------------------------------------------- Slides */
+.spot-body { position: absolute; inset: 0; z-index: 1; transition: opacity var(--t-med) var(--ease); }
+.spot-stage { position: absolute; inset: 0; }
+.spot-slide {
+  position: absolute; inset: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  gap: clamp(24px, 3vw, 44px); padding: var(--s-6) clamp(24px, 3vw, 44px);
+  opacity: 0; visibility: hidden; transition: opacity .45s var(--ease), visibility 0s linear .45s;
+}
+.spot-slide.active { opacity: 1; visibility: visible; transition-delay: 0s; }
+
+.spot-cover-link { display: block; text-decoration: none; }
+.spot-slide .cover-stage { --cover-h: calc(var(--spot-h) - 48px); }
+.spot-cover { display: block; height: var(--cover-h); width: calc(var(--cover-h) * .75); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .08); }
+.spot-cover .placeholder { font-size: 20px; }
+.spot-slide .cover-glow { --glow-strength: .55; }
+.spot-slide .cover-stage, .spot-text { transition: transform .6s var(--ease-out); }
+.spot-slide:not(.active) .cover-stage { transform: scale(.96); }
+.spot-slide:not(.active) .spot-text { transform: translateX(calc(var(--dir, 1) * 28px)); }
+
+.spot-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); min-width: 0; max-width: 760px; padding-bottom: var(--s-6); }
+.spot-greeting { margin: 0; font-size: var(--fs-md); font-weight: 600; color: rgba(255, 255, 255, .72); }
+.spot-kicker { margin: 0; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #ffc2ad; }
+.spot-title {
+  margin: 0; font-size: clamp(26px, 2.6vw, 44px); line-height: 1.1; font-weight: 800; letter-spacing: -.02em; color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .35); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.spot-badges { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.spot-badges:empty { display: none; }
+.spot-pill {
+  display: inline-flex; align-items: center; padding: 4px 12px; border-radius: var(--r-pill);
+  font-size: var(--fs-sm); font-weight: 650; line-height: 1.4; color: #fff;
+  background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24);
+}
+.spot-pill.level { background: rgba(140, 165, 255, .30); box-shadow: inset 0 0 0 1px rgba(170, 190, 255, .45); }
+.spot-teaser {
+  margin: 0; max-width: 62ch; font-size: var(--fs-lg); line-height: 1.45; color: rgba(255, 255, 255, .84);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.spot-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-2); }
+.spot-actions .btn { min-height: 52px; padding: 0 24px; font-size: 18px; text-decoration: none; display: inline-flex; align-items: center; gap: var(--s-2); }
+.spot-actions .btn svg.icon { width: 20px; height: 20px; }
+.spot-launch { box-shadow: 0 8px 20px -6px rgba(0, 0, 0, .5); }
+.spotlight.launching .spot-slide.active .spot-launch { box-shadow: 0 0 0 4px rgba(255, 255, 255, .35); }
+.btn.spot-details { background: rgba(255, 255, 255, .12); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.btn.spot-details:hover { background: rgba(255, 255, 255, .22); }
+.spotlight :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* ---------------------------------------------------------------- Controls */
+.spot-controls {
+  position: absolute; z-index: 3; right: var(--s-4); bottom: var(--s-4); display: flex; align-items: center; gap: 2px;
+  padding: 4px; border-radius: var(--r-pill); background: rgba(8, 11, 20, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+}
+.spot-btn {
+  width: 44px; height: 44px; border: 0; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: transparent; color: #fff; cursor: pointer; transition: background-color var(--t-fast) var(--ease);
+}
+.spot-btn:hover { background: rgba(255, 255, 255, .16); }
+.spot-btn svg.icon { width: 20px; height: 20px; }
+.spot-play svg.icon { fill: currentColor; stroke: none; width: 16px; height: 16px; }
+.spot-play[aria-pressed="true"] { background: rgba(255, 255, 255, .14); }
+.spot-dots { display: flex; align-items: center; }
+.spot-dot { width: 26px; height: 44px; border: 0; padding: 0; background: transparent; cursor: pointer; display: grid; place-items: center; }
+.spot-dot::before {
+  content: ""; width: 8px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .45);
+  transition: transform var(--t-med) var(--ease-out), background-color var(--t-med) var(--ease);
+}
+.spot-dot:hover::before { background: rgba(255, 255, 255, .75); }
+.spot-dot[aria-current="true"]::before { background: #fff; transform: scaleX(2.2); }
+
+/* ---------------------------------------------------------------- Collapsed: a thin bar */
+.spot-mini {
+  position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; gap: var(--s-4);
+  padding: 0 200px 0 var(--s-6); opacity: 0; visibility: hidden;
+  transition: opacity var(--t-med) var(--ease), visibility 0s linear var(--t-med);
+}
+.spot-mini-text { display: flex; align-items: baseline; gap: var(--s-3); min-width: 0; flex: 1; }
+.spot-mini-kicker { flex: none; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #ffc2ad; }
+.spot-mini-title { min-width: 0; font-size: var(--fs-lg); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spot-mini-launch { flex: none; margin: 0; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.spot-mini-launch svg.icon { width: 16px; height: 16px; }
+.spotlight.collapsed .spot-body { opacity: 0; visibility: hidden; }
+.spotlight.collapsed .spot-mini { opacity: 1; visibility: visible; transition-delay: 0s; }
+.spotlight.collapsed .spot-dots { display: none; }
+.spotlight.collapsed .spot-controls { bottom: calc((var(--spot-mini-h) - 52px) / 2); background: transparent; box-shadow: none; }
+.spotlight.single .spot-mini { padding-right: 72px; }
+
+/* ---------------------------------------------------------------- Placeholder while the books load (index.html) */
+.spotlight.sk-spot { background: var(--surface-3); box-shadow: none; }
+
+/* ---------------------------------------------------------------- High contrast: no blur, plain black */
+:root[data-theme="contrast"] .spotlight { background: #000; box-shadow: none; outline: 2px solid #000; }
+:root[data-theme="contrast"] .spot-bg, :root[data-theme="contrast"] .spot-tint, :root[data-theme="contrast"] .spot-slide .cover-glow { display: none; }
+:root[data-theme="contrast"] .spot-kicker, :root[data-theme="contrast"] .spot-mini-kicker { color: #fff; }
+:root[data-theme="contrast"] .spot-pill { background: #000; box-shadow: inset 0 0 0 2px #fff; }
+:root[data-theme="contrast"] .spot-teaser { color: #fff; }
+
+/* ---------------------------------------------------------------- Small screens */
+@media (max-width: 720px) {
+  .recent-wrap { --spot-h: 400px; --spot-pad: var(--s-3); }
+  .spot-slide { grid-template-columns: 104px minmax(0, 1fr); align-items: start; gap: var(--s-4); padding: var(--s-5) var(--s-4) 76px; }
+  .spot-slide .cover-stage { --cover-h: 139px; }
+  .spot-title { font-size: 24px; }
+  .spot-teaser { font-size: var(--fs-md); }
+  .spot-text { padding-bottom: 0; }
+  .spot-actions .btn { min-height: 46px; padding: 0 18px; font-size: 16px; }
+  .spot-actions { margin-top: 0; }
+  .spot-kicker { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spot-details span { display: none; }
+  .spot-actions .spot-details { padding: 0 14px; }
+  .spot-mini { padding-left: var(--s-4); padding-right: 188px; }
+  .spot-mini-kicker { display: none; }
+}
+
+/* ---------------------------------------------------------------- Reduce motion: a short fade, nothing moves */
+@media (prefers-reduced-motion: reduce) {
+  .spot-slide .cover-stage, .spot-text, .spot-bg { transform: none !important; }
+  .spot-slide, .spot-bg, .spot-body, .spot-mini { transition-duration: .2s !important; }
+  .spot-dot::before { transition: none; }
+}

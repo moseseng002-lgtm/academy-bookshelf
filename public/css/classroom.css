@@ -130,3 +130,5 @@
 /* Spine view (spines.css): the cover buttons are hidden there; a small mark on the spine shows a book is in a collection. */
 .view-spine .book-coll { display: none; }
 .view-spine .book-card.in-coll .book-spine { box-shadow: inset 0 -5px 0 var(--accent); }
+/* Flipped to the back cover (flipcard.css): hidden like the pin and (i) */
+.shelf-wrap .book-card.flipped .book-coll { opacity: 0; visibility: hidden; pointer-events: none; }

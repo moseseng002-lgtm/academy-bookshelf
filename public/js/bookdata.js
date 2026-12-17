@@ -29,6 +29,7 @@
    * @property {Array}    hotspots
    * @property {Array}    units
    * @property {string}   companion
+   * @property {boolean}  featured     Shown in the Spotlight banner at the top of the bookshelf.
    * @property {Array}    answers
    * @property {?string}  problem      A message for the teacher when book.json had something wrong in it.
    */
@@ -142,6 +143,7 @@
       hotspots: list(c.hotspots),
       units: list(c.units),
       companion: cleanText(c.companion),
+      featured: c.featured === true,
       answers: list(c.answers),
       problem: null, // set by the server when book.json itself could not be used
     };
@@ -173,6 +175,7 @@
       progress: cleanNumber(b.progress, 0, 0, 100),
       pdfUrl: cleanUrl(b.pdfUrl),
       coverUrl: cleanUrl(b.coverUrl),
+      featured: b.featured === true,
       problem: typeof b.problem === 'string' && b.problem ? b.problem : null,
     };
   }

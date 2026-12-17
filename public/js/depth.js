@@ -10,7 +10,7 @@ const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 export const GLOW_HTML = '<span class="cover-glow" aria-hidden="true"></span>';
 
 // A url() for CSS that is safe for any path or data: URL.
-const cssUrl = (src) => `url("${String(src).replace(/["\\\n\r]/g, (c) => '\\' + c.charCodeAt(0).toString(16) + ' ')}")`;
+export const cssUrl = (src) => `url("${String(src).replace(/["\\\n\r]/g, (c) => '\\' + c.charCodeAt(0).toString(16) + ' ')}")`;
 
 // Keeps the glow behind a cover in step with the cover's picture.
 // - The glow only uses the picture once the <img> has loaded, so a missing or blocked picture never
@@ -86,7 +86,7 @@ export function enableTilt(root, { selector = '.book-card', max = 6, skip = () =
   };
 
   root.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch' || !finePointer.matches || reduceMotion.matches || skip()) { reset(); return; }
+    if (e.pointerType === 'touch' || !finePointer.matches || reduceMotion.matches || skip(e)) { reset(); return; }
     const next = e.target.closest(selector);
     if (next !== card) reset();
     card = next;
