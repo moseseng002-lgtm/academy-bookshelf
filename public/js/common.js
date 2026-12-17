@@ -551,6 +551,7 @@ function pageMenu(data) {
     manage && { label: 'Add a book', icon: 'plus', href: '/manage#add' },
     manage && { label: 'Manage books', icon: 'gear', href: '/manage' },
     teacher && { label: 'Tests', icon: 'test', href: '/tests' },
+    window.Insights && { label: 'Library insights', icon: 'insights', onClick: () => Insights.open() },
     teacher && 'sep',
     ...classToolItems(),
     'sep',

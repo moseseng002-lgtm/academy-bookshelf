@@ -8,6 +8,7 @@
   const KO = {
     // Header, sections and menus
     // Display settings, book details and the shelf toolbar
+    'Sounds': '소리', 'Sounds on': '소리 켜짐', 'Sounds off': '소리 꺼짐', 'Soft sounds on': '부드러운 효과음 켜짐',
     'Display': '화면', 'Theme': '테마', 'Light': '밝게', 'Dark': '어둡게', 'High contrast': '고대비',
     'High contrast is easiest to read on a projector or in a bright room.': '프로젝터나 밝은 교실에서는 고대비가 가장 잘 보입니다.',
     'Season': '계절', 'Standard': '기본', 'Auto by date': '날짜에 맞춰 자동', 'Spring': '봄', 'Summer': '여름', 'Autumn': '가을', 'Winter': '겨울', 'Holiday': '연말 축제',

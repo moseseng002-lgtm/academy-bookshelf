@@ -126,3 +126,7 @@
   .coll-row .btn span { display: none; }
   .wu-actions .wu-project span { display: none; }
 }
+
+/* Spine view (spines.css): the cover buttons are hidden there; a small mark on the spine shows a book is in a collection. */
+.view-spine .book-coll { display: none; }
+.view-spine .book-card.in-coll .book-spine { box-shadow: inset 0 -5px 0 var(--accent); }
