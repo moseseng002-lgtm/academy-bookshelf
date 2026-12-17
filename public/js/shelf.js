@@ -1,6 +1,8 @@
 // The bookshelf page: shows every book, grouped by shelf.
 import * as pdfjsLib from '/vendor/pdfjs/pdf.min.mjs';
 
+import { GLOW_HTML, wireCoverGlow, enableTilt } from '/js/depth.js';
+
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
 
 const shelvesEl = document.getElementById('shelves');
@@ -161,15 +163,21 @@ function renderRecent() {
     a.className = 'recent-card' + (i === 0 ? ' featured' : '');
     a.href = '/reader?book=' + encodeURIComponent(r.id);
     a.innerHTML = `
-      <div class="recent-cover book-cover" style="${r.book.color ? `--c:${escapeHtml(r.book.color)}` : ''}">
-        ${r.book.coverUrl ? `<img src="${escapeHtml(r.book.coverUrl)}" alt="">` : ''}
+      <div class="cover-stage${i === 0 ? ' glow' : ''}" style="${r.book.color ? `--c:${escapeHtml(r.book.color)}` : ''}">
+        ${i === 0 ? GLOW_HTML : ''}
+        <div class="recent-cover book-cover">
+          ${r.book.coverUrl ? `<img src="${escapeHtml(r.book.coverUrl)}" alt="">` : ''}
+        </div>
       </div>
       <div class="recent-meta">
         <b>${escapeHtml(r.book.title)}</b>
         <small>Page ${escapeHtml(r.page)} · ${escapeHtml(timeAgo(r.t))}</small>
         <span class="btn small">${icon('play')}<span>Continue</span></span>
       </div>`;
-    if (!r.book.coverUrl) watchForCover(a.querySelector('.recent-cover'), r.book);
+    const rc = a.querySelector('.recent-cover');
+    // A missing picture: draw page 1 instead (and the glow follows it)
+    wireCoverGlow(rc, { onFail: () => makeCover(rc, r.book) });
+    if (!r.book.coverUrl) watchForCover(rc, r.book);
     row.appendChild(a);
   });
   recentEl.appendChild(section);
@@ -210,8 +218,9 @@ function bookCard(b, i = 0) {
   card.style.setProperty('--i', i);
   const page = lastPage(b.id);
   card.innerHTML = `
-    <a class="book-link" href="${readerUrl(b)}">
-      <div class="book-cover" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
+    <a class="book-link" href="${readerUrl(b)}" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
+      ${GLOW_HTML}
+      <div class="book-cover">
         ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" loading="lazy">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
         <span class="cover-overlay" aria-hidden="true"><span class="cover-open">${icon('play')}<span>${page ? 'Continue' : 'Open'}</span></span></span>
       </div>
@@ -231,7 +240,9 @@ function bookCard(b, i = 0) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
     card.classList.add('opening');
   });
-  if (!b.coverUrl) watchForCover(card.querySelector('.book-cover'), b);
+  const cover = card.querySelector('.book-cover');
+  wireCoverGlow(cover, { title: b.title, onFail: () => makeCover(cover, b) });
+  if (!b.coverUrl) watchForCover(cover, b);
   return card;
 }
 
@@ -251,8 +262,11 @@ function showDetails(b) {
   const visit = lastVisit(b.id);
   const body = `
     <div class="detail-top">
-      <div class="book-cover" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
-        ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
+      <div class="cover-stage glow" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
+        ${GLOW_HTML}
+        <div class="book-cover">
+          ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
+        </div>
       </div>
       <div>
         <h3>${escapeHtml(b.title)}</h3>
@@ -272,6 +286,7 @@ function showDetails(b) {
     : `<a class="btn" href="${readerUrl(b)}">${icon('book')}<span>Open book</span></a>`;
   const s = UI.sheet({ title: 'Book details', body, foot });
   const cover = s.body.querySelector('.book-cover');
+  wireCoverGlow(cover, { title: b.title, onFail: () => makeCover(cover, b) });
   if (!b.coverUrl) makeCover(cover, b);
 }
 
@@ -328,6 +343,8 @@ async function makeCover(el, b) {
 }
 
 searchEl.addEventListener('input', () => render(searchEl.value));
+// Covers lean gently toward the mouse (not on touch screens, in the list, or with Reduce motion)
+enableTilt(shelvesEl, { skip: () => shelvesEl.classList.contains('view-list') });
 
 try {
   const data = await api('/api/books');

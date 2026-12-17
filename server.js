@@ -185,7 +185,15 @@ async function readBookFolder(folder) {
   const pdf = config.pdf || files.filter((f) => f.toLowerCase().endsWith('.pdf')).sort()[0];
   if (!pdf) return null;
 
-  const cover = config.cover || files.find((f) => /^cover\.(jpe?g|png|webp)$/i.test(f)) || null;
+  // A cover named in book.json is only used if the file is really there, so the shelf never asks
+  // for a missing picture (which would show up as an error in the browser).
+  let named = config.cover && typeof config.cover === 'string' ? config.cover : null;
+  if (named) {
+    const target = path.resolve(dir, named);
+    const inside = target.startsWith(path.resolve(dir) + path.sep);
+    if (!inside || !(await fsp.stat(target).then((st) => st.isFile(), () => false))) named = null;
+  }
+  const cover = named || files.find((f) => /^cover\.(jpe?g|png|webp)$/i.test(f)) || null;
 
   return {
     id: folder,
