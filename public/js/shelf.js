@@ -718,3 +718,14 @@ try {
   toolbarEl.classList.add('hidden');
   showLoadError(shelvesEl, err);
 }
+
+// Library insights reset (or brought back) the usage history: redraw "Continue where you left off"
+// and the page badges on the cards.
+document.addEventListener('usage-changed', () => {
+  if (!books.length) return;
+  cardCache.clear();
+  drawn = '';
+  renderToday();
+  renderRecent();
+  render(searchEl.value, false);
+});

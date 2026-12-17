@@ -13,6 +13,7 @@ web browser. Nothing is put on the internet, unless you choose to run it on [an 
 - Tap the (i) on a book for its details: continue where you stopped, or start from the beginning.
 - Display (the sun button at the top): Light, Dark or High contrast, and bigger books for the back of the room. Kept on each smartboard.
 - Season (also under Display): a gentle Spring, Summer, Autumn, Winter or Holiday colour, or Auto by date, with an optional soft snow (or petals, or leaves) far behind the books. Kept on each smartboard.
+- Library insights (Menu > Library insights): books by shelf and level, the books opened most this week on that smartboard, and how many are pinned, with a button to reset the usage history (books, pins, drawings and notes are kept).
 - Open a book as one page or two pages side by side, turn pages with the big arrows, swipe, or the keyboard.
 - Tap the round play buttons on a page to play listening tracks (with slow, normal, fast and repeat) or videos.
 - Write on the page with a pen, mark it with a highlighter, rub lines out, undo, and clear the page.
