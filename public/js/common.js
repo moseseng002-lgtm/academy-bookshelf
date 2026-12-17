@@ -640,7 +640,7 @@ async function uploadAll(files, list, urlFor) {
         x.open('PUT', withSide(urlFor(file)));
         x.upload.onprogress = (e) => {
           if (!e.lengthComputable) return;
-          bar.style.width = Math.round((e.loaded / e.total) * 100) + '%';
+          bar.style.transform = `scaleX(${e.loaded / e.total})`;
           state.textContent = Math.round((e.loaded / e.total) * 100) + '%';
         };
         x.onload = () => {
@@ -652,7 +652,7 @@ async function uploadAll(files, list, urlFor) {
         x.onerror = () => reject(new Error('The connection was lost during the upload.'));
         x.send(file);
       });
-      bar.style.width = '100%';
+      bar.style.transform = 'scaleX(1)';
       row.classList.add('ok');
       state.textContent = 'Added';
       ok += 1;

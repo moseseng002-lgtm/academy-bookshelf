@@ -5,5 +5,8 @@
 		Strict-Transport-Security "max-age=31536000"
 		-Server
 	}
+	# Sends pages, styles and scripts compressed (about a quarter of the size). Pictures, PDFs,
+	# sound and video are already compressed, so Caddy leaves those alone.
+	encode zstd gzip
 	reverse_proxy bookshelf:3000
 }
