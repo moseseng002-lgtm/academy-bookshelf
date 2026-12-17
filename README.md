@@ -728,6 +728,11 @@ Your books, passwords and settings are kept. Drawings on smartboards are kept to
   To change which dates count as which season or holiday, edit `SEASON_MONTHS` and `HOLIDAYS` at the top of
   `public/js/seasons.js` (Christmas, Dec 1 to 31, shows Holiday). Holidays that move each year, like Seollal, can be
   added for one year with full dates.
+- **Soft sounds (off until you turn them on).** The speaker button in the top bar turns on very quiet sounds for a
+  drawer opening, choosing a shelf pill and the Name picker landing on a name. They are made by the browser (no
+  sound files, so nothing to download over the network), are never played while a book's audio or video is playing,
+  and never play in the reader. The choice is kept on that smartboard. The Timer's end-of-time ding is separate and
+  always rings, as before. To change a sound, edit `SOUNDS` at the top of `public/js/sounds.js`.
 - **Using publishers' materials.** Check that your licence for a book allows showing a digital copy in class.
 
 ---
@@ -782,6 +787,7 @@ The app is deliberately small, with no build step:
 | `public/` | The website: `index.html` (shelf), `reader.html` (reader), `login.html`, `css/`, `js/`. |
 | `public/css/theme.css`, `public/js/ui.js` | The look of the bookshelf pages: colours for Light, Dark and High contrast, drawers and dialogs, the top bar. The Inter font is in `public/fonts/` (no internet needed). |
 | `public/css/seasons.css`, `public/js/seasons.js` | Seasons and holidays: the seasonal colours (checked for WCAG AA contrast), Auto by date, and the background effect (one canvas behind the page, at most 60 shapes and 30 frames a second). |
+| `public/js/sounds.js` | Soft interface sounds, off by default: a few quiet tones made with the Web Audio API (no sound files). Skipped while any audio or video is playing. |
 | `public/js/reader.js` | The reader and all smartboard tools. Uses [PDF.js](https://mozilla.github.io/pdf.js/) to draw pages. |
 | `sample-library/` | The sample book. `tools/` has the script that made its PDF. |
 | `test/` | Server tests (`npm test`). |
