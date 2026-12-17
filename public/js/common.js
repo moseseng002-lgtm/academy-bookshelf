@@ -66,7 +66,7 @@ function icon(name) {
 // Each teacher's own things (recent books, last pages, bookmarks, notes, class lists...) live on the
 // bookshelf computer. On every page the chosen teacher's things are put into this browser first, and
 // any change is sent back, so they follow the teacher to any smartboard. Students are not affected.
-const PROFILE_KEY = /^(recent-books|pinned-books|bar-side|shelf-tab|audio-group|notes-hidden|side|lang|(last|spread|marks|notes|tools|folds):.+)$/;
+const PROFILE_KEY = /^(recent-books|pinned-books|shelf-collections|warmup-questions|bar-side|shelf-tab|audio-group|notes-hidden|side|lang|(last|spread|marks|notes|tools|folds):.+)$/;
 let saveTeacherData = () => Promise.resolve(); // sends the teacher's unsaved changes now
 const teacherProfile = (function () {
   const path = location.pathname;

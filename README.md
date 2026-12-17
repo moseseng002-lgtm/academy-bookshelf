@@ -409,6 +409,21 @@ goes to the **Today's lesson** row at the very top of the Books page, numbered i
 Tap a book there to open it, the X to unpin it, or **Clear** to empty the row (each with Undo). The row follows a
 teacher with a profile to every smartboard.
 
+**Collections** (teachers). Make your own groups of books, such as "This Week's Unit", "Fast Finishers" or "Holiday
+Picks": tap **New collection** (later **Collections**) at the end of the shelf pills. Each collection becomes a pill you
+can tap to show only its books. To add a book, tap the bookmark button under the (i) on its cover, or press `C` on a
+selected book, and tick the collections it belongs in (a book can be in several). The same checklist is in each book's
+details. **Collections** also renames and deletes them (with Undo) and has **Export JSON** / **Import JSON** to back
+them up or move them to another computer (importing only adds, it never deletes). They are kept in this browser, and
+with teacher profiles they follow the teacher to every smartboard.
+
+**Warm-up / discussion starters** (teachers). A book's details show three quick questions for the start of class: a
+cover prediction, an opening question about the book's topic, and a theme or character tie-in. They are made on the
+computer from the book's title, shelf, tags and level (simpler for level 1-2 and phonics, more open for level 5 and up);
+**New ideas** shows others. Save any of them to **My questions** to edit it, or write your own; they are kept for that
+book. **Project on screen** shows one question in giant type on a plain screen for the whole room: arrows go to the
+next question, the corner button makes it full screen, and `Esc` or X closes it.
+
 Keyboard on the Books page (shortcuts never fire while you type in a box; press `?` to see them all on screen):
 
 | Key | What it does |
@@ -420,6 +435,7 @@ Keyboard on the Books page (shortcuts never fire while you type in a box; press 
 | Arrow keys, `Home`, `End` | Move between books (Today's lesson, Continue, then the shelves). `Enter` opens the book. |
 | `P` | Pin or unpin the selected book. |
 | `I` | Show the selected book's details. `Enter` there opens the book. |
+| `C` | Add the selected book to a collection (teachers). |
 | `Esc` | Closes only the top thing each time: a drawer, else a menu, else clears the search, else shows all books again (with Undo). |
 | `?` | Show the keyboard shortcuts. Also under **Display > Keyboard shortcuts**. |
 

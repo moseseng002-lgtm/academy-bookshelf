@@ -1453,7 +1453,7 @@ app.delete('/api/teachers/:id', requireTeacher, async (req, res) => {
 });
 
 // The chosen teacher's saved things. Only these kinds of keys are kept.
-const PROFILE_KEY = /^(recent-books|pinned-books|bar-side|shelf-tab|audio-group|notes-hidden|side|lang|(last|spread|marks|notes|tools|folds):[^\n]{1,300})$/;
+const PROFILE_KEY = /^(recent-books|pinned-books|shelf-collections|warmup-questions|bar-side|shelf-tab|audio-group|notes-hidden|side|lang|(last|spread|marks|notes|tools|folds):[^\n]{1,300})$/;
 app.get('/api/teachers/me/data', allowListener, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.role !== 'teacher') return res.json({ role: req.role, teacher: null });
