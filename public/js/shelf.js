@@ -12,7 +12,7 @@ const menuBtn = document.getElementById('menuBtn');
 menuBtn.innerHTML = icon('menu') + '<span>Menu</span>';
 const buildShelfMenu = (manage) => pageMenu({ canManage: manage });
 let canManage = false;
-let shelfTab = localStorage.getItem('shelf-tab') || 'All';
+let shelfTab = Store.get('shelf-tab', 'All'); // an unknown shelf name falls back to 'All' in renderTabs()
 // Under the top bar: the shelf filter pills, how many books are shown (with "Reset all" when the
 // search or a shelf pill hides some of them), and covers / list.
 const toolbarEl = document.createElement('div');
@@ -72,7 +72,7 @@ function renderTabs() {
 }
 function setTab(name) {
   shelfTab = name;
-  try { localStorage.setItem('shelf-tab', shelfTab); } catch {}
+  Store.set('shelf-tab', shelfTab);
   renderTabs();
 }
 tabsEl.addEventListener('click', (e) => {
@@ -109,7 +109,9 @@ let books = [];
 function render(filter, animate) {
   const q = (filter || '').trim().toLowerCase();
   // A search looks through every shelf; otherwise only the chosen tab is shown.
-  const shown = books.filter((b) => (q ? `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
+  // Search: any case, extra spaces and full-width letters are ignored, and every word must be found
+  // in the title, subtitle, level, shelf, description or tags (BookData.matchesQuery).
+  const shown = books.filter((b) => (q ? BookData.matchesQuery(b, q) : shelfTab === 'All' || tabKey(b) === shelfTab));
   const narrowed = books.length > 0 && isNarrowed();
   countEl.textContent = narrowed
     ? `Showing ${shown.length} of ${books.length} books`
@@ -172,10 +174,18 @@ function emptyState(ic, title, text, action) {
 }
 
 // "Continue where you left off": the books opened last on this smartboard.
+// The saved list, cleaned (broken entries, repeats and bad times are dropped). Read once per moment,
+// not once per book card.
+let recentCache = null;
+function readRecent() {
+  if (!recentCache) {
+    recentCache = BookData.normalizeRecent(Store.getJSON('recent-books', [], Store.isList));
+    queueMicrotask(() => { recentCache = null; });
+  }
+  return recentCache;
+}
 function recentBooks() {
-  let list = [];
-  try { list = JSON.parse(localStorage.getItem('recent-books')) || []; } catch {}
-  return list.map((r) => ({ ...r, book: books.find((b) => b.id === r.id) })).filter((r) => r.book).slice(0, 4);
+  return readRecent().map((r) => ({ ...r, book: books.find((b) => b.id === r.id) })).filter((r) => r.book).slice(0, 4);
 }
 // The top of the page: a short greeting, then the books opened last on this smartboard.
 function renderRecent() {
@@ -237,7 +247,7 @@ function addCard() {
 }
 
 function lastVisit(id) {
-  try { return (JSON.parse(localStorage.getItem('recent-books')) || []).find((x) => x.id === id) || null; } catch { return null; }
+  return readRecent().find((x) => x.id === id) || null;
 }
 function lastPage(id) {
   const r = lastVisit(id);
@@ -312,8 +322,10 @@ function showDetails(b) {
     <dl class="detail-list">
       <dt>Shelf</dt><dd>${escapeHtml(b.shelf || '')}</dd>
       ${b.level ? `<dt>Level</dt><dd>${escapeHtml(b.level)}</dd>` : ''}
+      ${b.tags.length ? `<dt>Tags</dt><dd>${b.tags.map(escapeHtml).join(', ')}</dd>` : ''}
       <dt>Last opened</dt><dd>${visit ? `${escapeHtml('Page ' + visit.page)} · ${escapeHtml(timeAgo(visit.t))}` : 'Not opened yet'}</dd>
     </dl>
+    ${b.description ? `<p class="detail-desc">${escapeHtml(b.description)}</p>` : ''}
     ${b.problem ? `<div class="callout">${escapeHtml(b.problem)}</div>` : ''}`;
   const foot = visit
     ? `<a class="btn" href="${readerUrl(b, visit.page)}"><span class="ic-fill">${icon('play')}</span><span>${escapeHtml('Continue on page ' + visit.page)}</span></a>
@@ -345,10 +357,10 @@ function watchForCover(el, b) {
 }
 
 async function makeCover(el, b) {
-  const key = 'cover:' + b.pdfUrl;
-  let dataUrl = null;
-  try { dataUrl = localStorage.getItem(key); } catch {}
+  // Kept under the PDF's address, which has ?v=<file version>, so a replaced PDF never shows its old cover.
+  let dataUrl = Store.covers.get(b.pdfUrl);
   if (!dataUrl) {
+    if (!b.pdfUrl) return;
     el.classList.add('rendering');
     try {
       const task = pdfjsLib.getDocument({ url: b.pdfUrl, disableAutoFetch: true });
@@ -362,7 +374,7 @@ async function makeCover(el, b) {
       await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
       dataUrl = canvas.toDataURL('image/jpeg', 0.8);
       task.destroy();
-      try { localStorage.setItem(key, dataUrl); } catch {}
+      Store.covers.put(b.pdfUrl, dataUrl); // storage full: the picture is simply drawn again next time
     } catch (err) {
       console.warn('Could not draw cover for', b.title, err);
       el.classList.remove('rendering');
@@ -385,7 +397,10 @@ try {
   const data = await api('/api/books');
   setSiteName(data.siteName);
   document.title = data.siteName;
-  books = data.books;
+  // Every book is cleaned first (missing title, level, tags, cover... get safe defaults), so one odd
+  // book.json can never break the shelf. The search text is worked out once per book.
+  books = BookData.normalizeBooks(data && data.books).map((b) => ({ ...b, _search: BookData.searchText(b) }));
+  Store.covers.prune(books.map((b) => b.pdfUrl));
   canManage = Boolean(data.canManage);
   buildShelfMenu(canManage);
   sectionNav('books', data.role);

@@ -15,6 +15,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const crypto = require('crypto');
 const express = require('express');
+const BookData = require('./public/js/bookdata.js'); // cleans book.json settings; also used by the shelf page
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -157,9 +158,21 @@ function isHiddenName(name) {
   return name.startsWith('.') || name.startsWith('@') || name.startsWith('#');
 }
 
-function titleFromFolder(name) {
-  return name.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const titleFromFolder = BookData.titleFromFolder;
+
+// A file's version for its web address (?v=...): changes whenever the file is replaced, so browsers
+// fetch the new PDF or cover at once instead of showing a copy they kept from before.
+async function fileVersion(file) {
+  try {
+    const st = await fsp.stat(file);
+    return st.isFile() ? `${Math.floor(st.mtimeMs).toString(36)}-${st.size.toString(36)}` : null;
+  } catch {
+    return null;
+  }
 }
+const isFileThere = (file) => fsp.stat(file).then((st) => st.isFile(), () => false);
+// Inside the book folder (never ../ outside it).
+const insideDir = (dir, rel) => path.resolve(dir, rel).startsWith(path.resolve(dir) + path.sep);
 
 async function readBookFolder(folder) {
   const dir = path.join(LIBRARY_DIR, folder);
@@ -171,49 +184,46 @@ async function readBookFolder(folder) {
   }
   const files = entries.filter((e) => e.isFile()).map((e) => e.name);
 
-  let config = {};
+  // book.json is optional, and anything wrong in it (a typo, a Notepad BOM, a missing or wrong-kind
+  // setting) falls back to a safe default with a note for the teacher, instead of hiding the book or
+  // breaking the whole shelf. See public/js/bookdata.js for every case.
+  let parsed = { config: {}, problem: null };
   if (files.includes('book.json')) {
     try {
-      config = JSON.parse(await fsp.readFile(path.join(dir, 'book.json'), 'utf8'));
+      parsed = BookData.parseBookJson(await fsp.readFile(path.join(dir, 'book.json'), 'utf8'));
     } catch (err) {
-      console.warn(`[bookshelf] Could not read ${folder}/book.json: ${err.message}`);
-      config = { problem: `book.json has a mistake in it: ${err.message}` };
+      parsed = { config: {}, problem: `book.json could not be read: ${err.message}` };
     }
+    if (parsed.problem) console.warn(`[bookshelf] ${folder}/book.json: ${parsed.problem}`);
   }
+  const config = BookData.normalizeBookConfig(parsed.config, folder);
+  const problems = [parsed.problem, config.problem];
 
-  // Which PDF? The one named in book.json, otherwise the first PDF in the folder.
-  const pdf = config.pdf || files.filter((f) => f.toLowerCase().endsWith('.pdf')).sort()[0];
+  // Which PDF? The one named in book.json (if it is really there), otherwise the first PDF in the folder.
+  const firstPdf = files.filter((f) => f.toLowerCase().endsWith('.pdf')).sort()[0];
+  let pdf = config.pdf;
+  if (pdf && !(insideDir(dir, pdf) && (await isFileThere(path.join(dir, pdf))))) {
+    if (firstPdf) problems.push(`book.json names the PDF "${pdf}", which is not in the folder, so ${firstPdf} is shown instead.`);
+    pdf = '';
+  }
+  pdf = pdf || firstPdf;
   if (!pdf) return null;
 
   // A cover named in book.json is only used if the file is really there, so the shelf never asks
   // for a missing picture (which would show up as an error in the browser).
-  let named = config.cover && typeof config.cover === 'string' ? config.cover : null;
-  if (named) {
-    const target = path.resolve(dir, named);
-    const inside = target.startsWith(path.resolve(dir) + path.sep);
-    if (!inside || !(await fsp.stat(target).then((st) => st.isFile(), () => false))) named = null;
-  }
+  let named = config.cover || null;
+  if (named && !(insideDir(dir, named) && (await isFileThere(path.join(dir, named))))) named = null;
   const cover = named || files.find((f) => /^cover\.(jpe?g|png|webp)$/i.test(f)) || null;
+  const [pdfVersion, coverVersion] = await Promise.all([fileVersion(path.join(dir, pdf)), cover ? fileVersion(path.join(dir, cover)) : null]);
 
   return {
+    ...config,
     id: folder,
-    title: config.title || titleFromFolder(folder),
-    subtitle: config.subtitle || '',
-    shelf: config.shelf || 'Books',
-    level: config.level || '',
-    side: config.side === 'korean' ? 'korean' : 'english',
-    color: config.color || '',
-    order: typeof config.order === 'number' ? config.order : 1000,
     pdf,
     cover,
-    pageOffset: Number(config.pageOffset) || 0,
-    startPage: Number(config.startPage) || 1,
-    spread: config.spread !== false,
-    hotspots: Array.isArray(config.hotspots) ? config.hotspots : [],
-    units: Array.isArray(config.units) ? config.units : [],
-    companion: typeof config.companion === 'string' ? config.companion : '',
-    answers: Array.isArray(config.answers) ? config.answers : [],
-    problem: config.problem || null,
+    pdfVersion,
+    coverVersion,
+    problem: problems.filter(Boolean).join(' ') || null,
   };
 }
 
@@ -227,8 +237,7 @@ async function listBooks() {
   }
   const folders = entries.filter((e) => !isHiddenName(e.name) && isFolder(e)).map((e) => e.name);
   const books = (await Promise.all(folders.map(readBookFolder))).filter(Boolean);
-  books.sort((a, b) => a.shelf.localeCompare(b.shelf) || a.order - b.order || a.title.localeCompare(b.title));
-  return books;
+  return BookData.sortBooks(books); // shelf, order, level, title; "Level 2" before "Level 10"
 }
 
 // The two sides of the bookshelf: the English side and the Korean teachers' side.
@@ -236,8 +245,8 @@ async function listBooks() {
 const SIDES = ['english', 'korean'];
 const reqSide = (req) => (String((req.query && req.query.side) || (req.body && req.body.side) || '') === 'korean' ? 'korean' : 'english');
 
-function fileUrl(bookId, file) {
-  return `/library/${encodeURIComponent(bookId)}/${file.split('/').map(encodeURIComponent).join('/')}`;
+function fileUrl(bookId, file, version) {
+  return `/library/${encodeURIComponent(bookId)}/${file.split('/').map(encodeURIComponent).join('/')}${version ? `?v=${version}` : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -271,6 +280,20 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  next();
+});
+
+// Caching: nothing old is ever shown after books or the app are updated between classes.
+// - /api answers (the book list, settings): the browser asks again every time ("no-cache"); an unchanged
+//   answer is a tiny "304 Not Modified".
+// - The pages, scripts and styles: the same, so after an update every smartboard runs the new version
+//   (never an old common.js next to a new shelf.js).
+// - Book files with ?v= in the address (PDFs and covers on the shelf): kept for 30 days, because a
+//   replaced file gets a new ?v= (see fileVersion). Without ?v= (audio, video): checked every time.
+const NO_CACHE = 'no-cache';
+const KEEP_VERSIONED = 'private, max-age=2592000, immutable';
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', NO_CACHE);
   next();
 });
 
@@ -323,9 +346,11 @@ app.get('/api/books', requireLogin, async (req, res) => {
       subtitle: b.subtitle,
       shelf: b.shelf,
       level: b.level,
+      description: b.description,
+      tags: b.tags,
       color: b.color,
-      pdfUrl: fileUrl(b.id, b.pdf),
-      coverUrl: b.cover ? fileUrl(b.id, b.cover) : null,
+      pdfUrl: fileUrl(b.id, b.pdf, b.pdfVersion),
+      coverUrl: b.cover ? fileUrl(b.id, b.cover, b.coverVersion) : null,
       problem: b.problem,
     })),
   });
@@ -395,7 +420,7 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
       id: book.id,
       title: book.title,
       subtitle: book.subtitle,
-      pdfUrl: fileUrl(id, book.pdf),
+      pdfUrl: fileUrl(id, book.pdf, book.pdfVersion),
       pageOffset: book.pageOffset,
       startPage: book.startPage,
       spread: book.spread,
@@ -591,13 +616,19 @@ function safeRelPath(p) {
   return parts.join('/');
 }
 
+// The book.json settings as they are, for changing and saving back (a Notepad BOM is fine).
+// Throws a SyntaxError when it is broken or not a { ... } object, so it is never overwritten by mistake.
 async function readConfig(dir) {
+  let text;
   try {
-    return JSON.parse(await fsp.readFile(path.join(dir, 'book.json'), 'utf8'));
+    text = await fsp.readFile(path.join(dir, 'book.json'), 'utf8');
   } catch (err) {
     if (err.code === 'ENOENT') return {};
     throw err;
   }
+  const { config, problem } = BookData.parseBookJson(text);
+  if (problem) throw new SyntaxError(problem);
+  return config;
 }
 
 async function writeConfig(dir, config) {
@@ -662,31 +693,32 @@ app.get('/api/manage', requireTeacher, async (req, res) => {
   const books = await Promise.all(folders.map(async (id) => {
     const dir = path.join(LIBRARY_DIR, id);
     const book = await readBookFolder(id);
-    let config = {};
-    try { config = await readConfig(dir); } catch { config = {}; }
+    let raw = {};
+    try { raw = await readConfig(dir); } catch { raw = {}; }
+    const config = book || BookData.normalizeBookConfig(raw, id);
     return {
       id,
-      title: (book && book.title) || config.title || titleFromFolder(id),
-      subtitle: (book && book.subtitle) || config.subtitle || '',
-      shelf: (book && book.shelf) || config.shelf || 'Books',
-      level: (book && book.level) || config.level || '',
-      side: config.side === 'korean' ? 'korean' : 'english',
+      title: config.title,
+      subtitle: config.subtitle,
+      shelf: config.shelf,
+      level: config.level,
+      side: config.side,
       hasPdf: Boolean(book),
-      coverUrl: book && book.cover ? fileUrl(id, book.cover) : null,
+      coverUrl: book && book.cover ? fileUrl(id, book.cover, book.coverVersion) : null,
       audio: await countFiles(dir, AUDIO_EXT),
       video: await countFiles(dir, VIDEO_EXT),
       buttons: book ? book.hotspots.length : 0,
       problem: book ? book.problem : null,
     };
   }));
-  books.sort((a, b) => a.shelf.localeCompare(b.shelf) || a.title.localeCompare(b.title));
+  books.sort((a, b) => BookData.compareText(a.shelf, b.shelf) || BookData.compareText(a.title, b.title));
   const side = req.query.side ? reqSide(req) : null;
   const shown = side ? books.filter((b) => b.side === side) : books;
   res.json({
     writable: await libraryWritable(),
     side,
     otherSide: side ? books.length - shown.length : 0,
-    shelves: [...new Set(shown.map((b) => b.shelf))].sort(),
+    shelves: [...new Set(shown.map((b) => b.shelf))].sort(BookData.compareText),
     books: shown,
   });
 });
@@ -1193,7 +1225,8 @@ const serveResources = (side) => (req, res, next) => {
   if (conf.teacherOnly && req.role !== 'teacher') return res.status(403).end();
   const parts = req.path.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
   if (parts.some((p) => isHiddenName(p))) return res.status(404).end();
-  express.static(path.join(resRoot(side), conf.folder), { dotfiles: 'deny', index: false, fallthrough: false, maxAge: '1h' })(req, res, next);
+  res.setHeader('Cache-Control', NO_CACHE); // a teacher may replace a file between classes
+  express.static(path.join(resRoot(side), conf.folder), { dotfiles: 'deny', index: false, fallthrough: false, cacheControl: false })(req, res, next);
 };
 app.use('/resources-files/korean/:area', allowListener, serveResources('korean'));
 app.use('/resources-files/:area', allowListener, serveResources('english'));
@@ -1209,9 +1242,10 @@ app.use(
     if (parts.some((p) => isHiddenName(decodeURIComponent(p)) || /^book\.json/i.test(p)) || decodeURIComponent(parts[0] || '') === '_resources') {
       return res.status(404).end();
     }
+    res.setHeader('Cache-Control', req.query.v ? KEEP_VERSIONED : NO_CACHE);
     next();
   },
-  express.static(LIBRARY_DIR, { dotfiles: 'deny', index: false, fallthrough: false, maxAge: '1h' })
+  express.static(LIBRARY_DIR, { dotfiles: 'deny', index: false, fallthrough: false, cacheControl: false })
 );
 
 // PDF.js (the PDF reader engine), served from our own server so it works offline.
@@ -1439,7 +1473,7 @@ app.put('/api/teachers/me/data', requireTeacher, async (req, res) => {
 });
 
 // The website itself (pages, styles, scripts).
-app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], cacheControl: false, setHeaders: (res) => res.setHeader('Cache-Control', NO_CACHE) }));
 
 app.use((err, req, res, next) => {
   if (err && (err.status === 404 || err.statusCode === 404)) return res.status(404).send('Not found');

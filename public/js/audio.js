@@ -13,7 +13,7 @@
 
   let data = null;
   let groups = [];
-  let current = localStorage.getItem('audio-group') || '';
+  let current = Store.get('audio-group', ''); // an unknown group falls back to the first in renderTabs()
   let queue = []; // the tracks shown, in order (for Previous / Next)
   let playing = null;
   const listener = () => Boolean(data && data.role === 'listener'); // came in by the student link: no books
@@ -30,7 +30,7 @@
     const b = e.target.closest('[data-g]');
     if (!b) return;
     current = b.dataset.g;
-    localStorage.setItem('audio-group', current);
+    Store.set('audio-group', current);
     renderTabs();
     renderTracks();
   });
