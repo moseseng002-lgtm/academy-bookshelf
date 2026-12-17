@@ -80,8 +80,11 @@ const teacherProfile = (function () {
     x.send();
     if (x.status === 200) info = JSON.parse(x.responseText);
   } catch (e) { /* offline: carry on with what this browser has */ }
-  if (!info) return null;
-  const store = window.localStorage;
+  if (!info || typeof info !== 'object') return null;
+  // Storage switched off or blocked by the browser: carry on without saved things (never stop the page).
+  let store;
+  try { store = window.localStorage; store.length; } catch (e) { return null; }
+  if (!store) return null;
   const keys = () => { const out = []; for (let i = 0; i < store.length; i++) { const k = store.key(i); if (PROFILE_KEY.test(k)) out.push(k); } return out; };
   const wipe = () => keys().forEach((k) => store.removeItem(k));
   if (info.needTeacher) {
@@ -90,39 +93,50 @@ const teacherProfile = (function () {
   }
   if (!info.teacher) {
     // A student (or no profiles): if a teacher's things are still here from before, take them away.
-    if (store.getItem('profile-in-use')) { wipe(); store.removeItem('profile-in-use'); store.removeItem('profile-unsaved'); }
+    try {
+      if (store.getItem('profile-in-use')) { wipe(); store.removeItem('profile-in-use'); store.removeItem('profile-unsaved'); }
+    } catch (e) { /* blocked */ }
     return null;
   }
   const setItem = Storage.prototype.setItem;
   const removeItem = Storage.prototype.removeItem;
+  // Save one value; when this browser's storage is full, drop the cover pictures (they are drawn again)
+  // and try once more. Never throws, so a full storage cannot stop the page from starting.
+  const put = (k, v) => {
+    try { setItem.call(store, k, v); return true; } catch (e) { /* full? */ }
+    try { if (window.Store) Store.covers.clear(); setItem.call(store, k, v); return true; } catch (e) { return false; }
+  };
   // Changes not yet confirmed by the bookshelf computer are kept in this browser too ("journal"),
   // so a quick move to another page can never lose them or bring back an older copy.
   const JOURNAL = 'profile-unsaved';
   const readJournal = () => {
     try {
       const j = JSON.parse(store.getItem(JOURNAL));
-      if (j && j.id === info.teacher.id) return j;
+      // Only a journal of the right shape: a damaged one is dropped instead of breaking every page.
+      if (j && j.id === info.teacher.id && j.set && typeof j.set === 'object' && !Array.isArray(j.set) && Array.isArray(j.remove)) {
+        return { id: j.id, set: j.set, remove: j.remove.filter((k) => typeof k === 'string') };
+      }
     } catch (e) { /* start afresh */ }
     return { id: info.teacher.id, set: {}, remove: [] };
   };
   let journal = readJournal();
-  const saveJournal = () => setItem.call(store, JOURNAL, JSON.stringify(journal));
+  const saveJournal = () => put(JOURNAL, JSON.stringify(journal));
 
-  wipe();
-  const data = { ...(info.data || {}) };
+  try { wipe(); } catch (e) { /* blocked */ }
+  const data = { ...(info.data && typeof info.data === 'object' ? info.data : {}) };
   for (const [k, v] of Object.entries(journal.set)) data[k] = v;
   for (const k of journal.remove) delete data[k];
   if (!('side' in data) && info.teacher.side) data.side = info.teacher.side; // a new teacher starts on their own side
   if (!('lang' in data) && info.teacher.side === 'korean') data.lang = 'ko'; // Korean teachers start with Korean menus
-  for (const [k, v] of Object.entries(data)) if (PROFILE_KEY.test(k)) setItem.call(store, k, v);
+  for (const [k, v] of Object.entries(data)) if (PROFILE_KEY.test(k) && v != null) put(k, String(v));
   // The words on this page were set up before this teacher's language was known: if it differs, load again.
   if (window.currentLang && (data.lang === 'ko' ? 'ko' : 'en') !== window.currentLang()) {
-    setItem.call(store, 'profile-in-use', info.teacher.id);
+    put('profile-in-use', info.teacher.id);
     saveJournal();
     location.reload();
     throw new Error('Changing language');
   }
-  setItem.call(store, 'profile-in-use', info.teacher.id);
+  put('profile-in-use', info.teacher.id);
   saveJournal();
 
   // Send changes back (a moment later, all together).
@@ -685,7 +699,7 @@ function setupUploadToggle(label) {
 // ---------------------------------------------------------------- Fold-away sections (Videos, Audio, Resources)
 // Tap a heading to close or open the list under it. Which ones are closed is remembered on this device.
 function readFolds(page) {
-  try { return JSON.parse(localStorage.getItem('folds:' + page) || '{}'); } catch (e) { return {}; }
+  return Store.getJSON('folds:' + page, {}, Store.isObject); // "null", a list or broken text gives {}
 }
 function makeFold(head, body, { page, key, open = true, count = null, remember = true }) {
   const saved = readFolds(page);

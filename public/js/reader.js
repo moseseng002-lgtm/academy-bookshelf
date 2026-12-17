@@ -34,13 +34,13 @@ const state = {
   color: { pen: PEN_COLORS[0], marker: MARKER_COLORS[0] },
   size: { pen: 1, marker: 1 },
   showAnswers: false,
-  bar: localStorage.getItem('bar-side') || 'bottom',
+  bar: Store.getChoice('bar-side', ['bottom', 'left', 'right']), // an unknown value gives 'bottom'
   pageViews: [], // what is on screen now
   baseSizes: {}, // page number -> {width, height} at scale 1
   renderId: 0,
 };
 const undoStack = [];
-if (localStorage.getItem('typing-boxes') === '0') reader.classList.add('no-boxes');
+if (Store.get('typing-boxes') === '0') reader.classList.add('no-boxes');
 
 // ---------------------------------------------------------------------------
 // Start
@@ -61,7 +61,7 @@ async function start() {
   $('title').textContent = data.book.title;
   if (data.book.problem) showToast(escapeHtml(data.book.problem), 8000);
 
-  const savedSpread = localStorage.getItem('spread:' + bookId);
+  const savedSpread = Store.getChoice('spread:' + bookId, ['1', '0'], null);
   state.spread = savedSpread != null ? savedSpread === '1' : (data.book.spread && window.innerWidth > window.innerHeight);
 
   try {
@@ -79,7 +79,7 @@ async function start() {
   }
   state.numPages = state.pdf.numPages;
   $('pageCount').textContent = '/ ' + labelFor(state.numPages);
-  const last = Number(localStorage.getItem('last:' + bookId));
+  const last = Number(Store.get('last:' + bookId)); // broken text gives NaN, then the start page; clampPage keeps it in the book
   state.page = clampPage(Number(params.get('page')) || last || data.book.startPage || 1);
   buildToolbar();
   setupSwitch();
@@ -114,7 +114,7 @@ async function baseSize(n) {
 
 async function show(p, keepScroll) {
   state.page = clampPage(p);
-  localStorage.setItem('last:' + bookId, state.page);
+  Store.set('last:' + bookId, state.page);
   rememberRecent();
   const nums = pagesFor(state.page);
   updateBookmarkBtn();
@@ -452,14 +452,16 @@ $('videoClose').addEventListener('click', closeVideo);
 // Pen, highlighter and eraser
 // ---------------------------------------------------------------------------
 const inkKey = (n) => `ink:${bookId}:${n}`;
+// Only strokes that can be drawn: { points: [[x, y], ...] (at least one), size, color, tool }.
+// A damaged saved drawing loses the broken strokes instead of stopping the page.
+const isPoint = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+const isStroke = (s) => Boolean(s) && Array.isArray(s.points) && s.points.length > 0 && s.points.every(isPoint) && Number.isFinite(s.size);
 function loadInk(n) {
-  try { return JSON.parse(localStorage.getItem(inkKey(n))) || []; } catch { return []; }
+  return Store.getJSON(inkKey(n), [], Store.isList).filter(isStroke);
 }
 function saveInk(view) {
-  try {
-    if (view.strokes.length) localStorage.setItem(inkKey(view.n), JSON.stringify(view.strokes));
-    else localStorage.removeItem(inkKey(view.n));
-  } catch { showToast('This browser is out of space for saving drawings.'); }
+  if (!view.strokes.length) { Store.remove(inkKey(view.n)); return; }
+  if (!Store.setJSON(inkKey(view.n), view.strokes)) showToast('This browser is out of space for saving drawings.');
 }
 
 function setupInkCanvas(view) {
@@ -591,7 +593,7 @@ function undo() {
     drawInk(view);
     saveInk(view);
   } else {
-    localStorage.setItem(inkKey(last.n), JSON.stringify(last.strokes));
+    Store.setJSON(inkKey(last.n), last.strokes);
     show(last.n);
   }
 }
@@ -943,7 +945,7 @@ function placeSwatches() {
 // Typing boxes on the pages can be hidden (More > Typing boxes). Remembered on this smartboard.
 function setBoxes(on) {
   reader.classList.toggle('no-boxes', !on);
-  try { localStorage.setItem('typing-boxes', on ? '1' : '0'); } catch (e) { /* private mode */ }
+  Store.set('typing-boxes', on ? '1' : '0');
   setToolActive();
 }
 
@@ -971,7 +973,7 @@ function setZoom(z) {
 
 function toggleSpread() {
   state.spread = !state.spread;
-  localStorage.setItem('spread:' + bookId, state.spread ? '1' : '0');
+  Store.set('spread:' + bookId, state.spread ? '1' : '0');
   state.zoom = 1;
   show(state.page);
   setToolActive();
@@ -980,7 +982,7 @@ function toggleSpread() {
 function setBarSide(side) {
   state.bar = side;
   setTimeout(placeSwatches, 0);
-  localStorage.setItem('bar-side', side);
+  Store.set('bar-side', side);
   reader.classList.remove('bar-left', 'bar-right');
   if (side !== 'bottom') reader.classList.add('bar-' + side);
   if (state.pdf) show(state.page, true);
@@ -1457,11 +1459,10 @@ document.addEventListener('focusout', () => { if (layoutWaiting) relayout(); });
 
 // The home page shows the books opened last ("Continue where you left off").
 function rememberRecent() {
-  try {
-    const list = (JSON.parse(localStorage.getItem('recent-books')) || []).filter((r) => r.id !== bookId);
-    list.unshift({ id: bookId, page: labelFor(pagesFor(state.page)[0]), t: Date.now() });
-    localStorage.setItem('recent-books', JSON.stringify(list.slice(0, 8)));
-  } catch {}
+  // The saved list is cleaned first (broken entries and repeats dropped, newest first, at most 8).
+  const list = BookData.normalizeRecent(Store.getJSON('recent-books', [], Store.isList)).filter((r) => r.id !== bookId);
+  list.unshift({ id: bookId, page: String(labelFor(pagesFor(state.page)[0])), t: Date.now() });
+  Store.setJSON('recent-books', list.slice(0, 8));
 }
 
 // ---------------------------------------------------------------------------
@@ -1585,9 +1586,10 @@ stage.addEventListener('scroll', () => drawLens());
 // ---------------------------------------------------------------------------
 const NOTE_COLORS = ['#fff2a8', '#ffd6e0', '#d4f5dd', '#d6ecff'];
 const notesKey = () => `notes:${bookId}`;
-function loadNotes() { try { return JSON.parse(localStorage.getItem(notesKey())) || []; } catch { return []; } }
-function saveNotes(list) { try { localStorage.setItem(notesKey(), JSON.stringify(list)); } catch {} }
-let notesHidden = localStorage.getItem('notes-hidden') === '1';
+// Notes are { page, x, y, text, color, small }; anything else in the saved list is left out.
+function loadNotes() { return Store.getJSON(notesKey(), [], Store.isList).filter((n) => Store.isObject(n) && Number.isFinite(n.page)); }
+function saveNotes(list) { Store.setJSON(notesKey(), list); }
+let notesHidden = Store.get('notes-hidden') === '1';
 
 function addNotes(view) {
   if (state.role !== 'teacher' || notesHidden) return;
@@ -1648,7 +1650,7 @@ stage.addEventListener('pointerdown', (e) => {
   const list = loadNotes();
   list.push({ page: view.n, x: round1(Math.min(x, 80)), y: round1(Math.min(y, 90)), text: '', color: NOTE_COLORS[0] });
   saveNotes(list);
-  if (notesHidden) { notesHidden = false; localStorage.setItem('notes-hidden', '0'); }
+  if (notesHidden) { notesHidden = false; Store.set('notes-hidden', '0'); }
   setTool('hand');
   refreshLayers();
   const notes = view.layer.querySelectorAll('.note textarea');
@@ -1659,7 +1661,8 @@ stage.addEventListener('pointerdown', (e) => {
 // Bookmarks, units and page pictures (the Contents drawer)
 // ---------------------------------------------------------------------------
 const marksKey = () => `marks:${bookId}`;
-function loadMarks() { try { return JSON.parse(localStorage.getItem(marksKey())) || []; } catch { return []; } }
+// Bookmarks are page numbers; anything else in the saved list is left out.
+function loadMarks() { return Store.getJSON(marksKey(), [], Store.isList).filter((m) => Number.isInteger(m) && m > 0); }
 function isMarked() { const nums = pagesFor(state.page); return loadMarks().some((m) => nums.includes(m)); }
 function updateBookmarkBtn() {
   const on = state.book && isMarked();
@@ -1672,7 +1675,7 @@ function toggleBookmark() {
   if (marks.some((m) => nums.includes(m))) marks = marks.filter((m) => !nums.includes(m));
   else marks.push(nums[0]);
   marks.sort((a, b) => a - b);
-  try { localStorage.setItem(marksKey(), JSON.stringify(marks)); } catch {}
+  Store.setJSON(marksKey(), marks);
   updateBookmarkBtn();
   showToast(isMarked() ? 'Bookmarked. Find it under Units, pages and bookmarks (top left).' : 'Bookmark removed.');
   if (!$('drawer').classList.contains('hidden')) renderDrawer();
@@ -1810,7 +1813,7 @@ function buildReaderMenu(canManage) {
     teacher && {
       label: 'Show or hide my notes', icon: 'eye', onClick: () => {
         notesHidden = !notesHidden;
-        localStorage.setItem('notes-hidden', notesHidden ? '1' : '0');
+        Store.set('notes-hidden', notesHidden ? '1' : '0');
         refreshLayers();
         showToast(notesHidden ? 'Notes hidden.' : 'Notes shown.');
       },

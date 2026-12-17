@@ -485,8 +485,10 @@ The [sample book's book.json](sample-library/sample-book/book.json) is a good on
 | --- | --- |
 | `title` | The book's name on the shelf. |
 | `subtitle` | A smaller line under the name, such as "Workbook". |
-| `shelf` | Books with the same shelf name sit together on the bookshelf. |
+| `shelf` | Books with the same shelf name sit together on the bookshelf. (`series` works too.) |
 | `level` | A small label under the book, such as "Level 2". |
+| `description` | A few sentences about the book, shown in its Details drawer. Search looks through it. |
+| `tags` | Extra words for the search, such as `["phonics", "songs"]` or `"phonics, songs"`. |
 | `pdf` | The PDF's file name, if the folder has more than one PDF. |
 | `cover` | The cover picture's file name, if it is not called `cover.jpg`. |
 | `order` | A number to sort books on a shelf (1 comes first). |
@@ -501,6 +503,11 @@ A few rules for `.json` files, because one small mistake stops the file from wor
 text goes in "double quotes", items in a list are separated by commas, and there is **no comma after the last item**.
 If the file has a mistake, the book shows a red **Check book.json** label on the shelf. You can paste the file into
 [jsonlint.com](https://jsonlint.com/) to find the mistake.
+
+Every setting is optional. A missing one, or one of the wrong kind (a number where text belongs, a list where
+there should be one name), simply gets its normal value, and a file saved by Windows Notepad is fine.
+If `pdf` names a file that is not in the folder, the first PDF in the folder is shown and the label explains why.
+When you replace a book's PDF or cover between classes, every smartboard shows the new one on the next refresh.
 
 ---
 
