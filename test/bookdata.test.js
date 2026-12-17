@@ -113,7 +113,8 @@ test('recent books: broken entries, repeats and bad times are dropped', () => {
   const r = B.normalizeRecent([null, 5, { id: 'a', page: 3, t: now - 1000 }, { id: 'a', page: 9, t: now - 5000 }, { id: 'b', page: '', t: now },
     { id: 'c', page: 'iv', t: 'yesterday' }, { id: 'd', page: 1, t: now + 1e12 }, { id: 'e', page: 2, t: now - 10 }]);
   assert.deepStrictEqual(r.map((x) => [x.id, x.page]), [['d', '1'], ['e', '2'], ['a', '3']]);
-  assert.ok(r[0].t <= now + 60000);
+  // A time in the future is cut to at most a minute ahead of when normalizeRecent ran (a few ms after `now`)
+  assert.ok(r[0].t <= Date.now() + 60000);
   assert.deepStrictEqual(B.normalizeRecent('{}'), []);
   assert.strictEqual(B.normalizeRecent(Array.from({ length: 20 }, (_, i) => ({ id: 'x' + i, page: 1, t: now - i }))).length, 8);
 });
