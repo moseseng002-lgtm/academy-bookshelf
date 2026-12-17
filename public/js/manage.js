@@ -404,9 +404,18 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const body = Object.fromEntries(new FormData(form));
+        // What the book had before, so Undo can put it back (an empty field means "not set").
+        const before = { title: b.title || '', shelf: b.shelf || '', level: b.level || '', subtitle: b.subtitle || '', side: b.side === 'korean' ? 'korean' : 'english' };
+        const save = (details) => api(bookUrl(b.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details) });
         try {
-          await api(bookUrl(b.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          await save(body);
           await loadBooks();
+          const changed = Object.keys(before).some((k) => String(body[k] ?? '').trim() !== before[k]);
+          if (changed) {
+            UI.notify(`Saved "${body.title || b.title}"`, { undo: async () => {
+              try { await save(before); await loadBooks(); UI.notify('Change undone'); } catch (err) { UI.notify(err.message); }
+            } });
+          }
         } catch (err) {
           form.querySelector('.ed-status').textContent = err.message;
         }
@@ -456,14 +465,8 @@
     return row;
   }
 
-  function toast(text) {
-    let t = document.querySelector('.page-toast');
-    if (!t) { t = document.createElement('div'); t.className = 'page-toast'; document.body.appendChild(t); }
-    t.textContent = text;
-    t.classList.remove('hidden');
-    clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => t.classList.add('hidden'), 7000);
-  }
+  // Messages use the shared bottom-of-screen notice (UI.notify), which never blocks the page.
+  const toast = (text) => UI.notify(text, { ms: 7000 });
 
   // Reload the list. keepId/keepHtml keep an open upload panel (with its results) after the reload.
   async function loadBooks(keepId, keepHtml) {

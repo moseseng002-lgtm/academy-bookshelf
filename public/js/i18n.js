@@ -201,6 +201,8 @@
     'Please type the book title.': '책 제목을 입력하세요.', 'No buttons were sent.': '버튼이 전송되지 않았습니다.',
     'book.json has a mistake in it, so it was not changed. Fix it first.': 'book.json에 오류가 있어 바꾸지 않았습니다. 먼저 고치세요.',
     'book.json has a mistake in it. Fix it first.': 'book.json에 오류가 있습니다. 먼저 고치세요.',
+    'Reset all': '모두 초기화', 'Undo': '되돌리기', 'Search cleared': '검색을 지웠습니다',
+    'Showing all books again': '모든 책을 다시 보여 줍니다', 'Change undone': '변경을 되돌렸습니다',
   });
 
   // Text that has a part which changes, such as a name or a number.
@@ -213,6 +215,8 @@
     [/^Unit (\d+)$/, '$1단원'],
     [/^p\. (\d+)$/, '$1쪽'],
     [/^(\d+) books$/, '책 $1권'],
+    [/^Showing (\d+) of (\d+) books$/, '책 $2권 중 $1권'],
+    [/^Saved "(.+)"$/, '"$1" 저장됨'],
     [/^Continue on page (\d+)$/, '$1쪽부터 이어서 보기'],
     [/^Details: (.+)$/, '자세히: $1'],
     [/^For example: (.+)$/, '예: $1'],

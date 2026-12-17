@@ -342,7 +342,6 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .mrow-sub .badge { margin: 0 0 0 6px; }
 .mrow-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .mrow-panel { grid-column: 1 / -1; background: #faf8f3; border-radius: 12px; padding: 14px; }
-.page-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 14px 18px; border-radius: 14px; box-shadow: var(--shadow); max-width: min(680px, 90%); z-index: 70; }
 @media (max-width: 700px) {
   .prog { grid-template-columns: 1fr 90px; }
   .prog-state { grid-column: 1 / -1; }

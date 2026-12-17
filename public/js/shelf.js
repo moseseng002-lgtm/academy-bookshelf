@@ -13,13 +13,15 @@ menuBtn.innerHTML = icon('menu') + '<span>Menu</span>';
 const buildShelfMenu = (manage) => pageMenu({ canManage: manage });
 let canManage = false;
 let shelfTab = localStorage.getItem('shelf-tab') || 'All';
-// Under the top bar: the shelf filter pills, how many books are shown, and covers / list.
+// Under the top bar: the shelf filter pills, how many books are shown (with "Reset all" when the
+// search or a shelf pill hides some of them), and covers / list.
 const toolbarEl = document.createElement('div');
 toolbarEl.className = 'shelf-toolbar hidden';
 toolbarEl.innerHTML = `
   <div class="shelf-tabs" role="toolbar" aria-label="Shelves"></div>
   <div class="toolbar-right">
-    <span class="result-count" aria-live="polite"></span>
+    <span class="result-count" aria-live="polite" tabindex="-1"></span>
+    <button class="btn secondary small reset-all hidden" type="button">${icon('undo')}<span>Reset all</span></button>
     <div class="seg-toggle" role="group" aria-label="Shelf view">
       <button type="button" data-view="grid" title="Show covers" aria-label="Show covers">${icon('grid')}</button>
       <button type="button" data-view="list" title="Show as a list" aria-label="Show as a list">${icon('list')}</button>
@@ -27,6 +29,7 @@ toolbarEl.innerHTML = `
   </div>`;
 const tabsEl = toolbarEl.querySelector('.shelf-tabs');
 const countEl = toolbarEl.querySelector('.result-count');
+const resetBtn = toolbarEl.querySelector('.reset-all');
 shelvesEl.parentNode.insertBefore(toolbarEl, shelvesEl);
 const recentEl = document.createElement('div');
 recentEl.className = 'recent-wrap';
@@ -67,13 +70,38 @@ function renderTabs() {
   const count = (n) => (n === 'All' ? books.length : books.filter((b) => tabKey(b) === n).length);
   tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}" aria-pressed="${n === shelfTab}">${n === 'All' ? 'All books' : escapeHtml(n)} <small>${count(n)}</small></button>`).join('');
 }
+function setTab(name) {
+  shelfTab = name;
+  try { localStorage.setItem('shelf-tab', shelfTab); } catch {}
+  renderTabs();
+}
 tabsEl.addEventListener('click', (e) => {
   const b = e.target.closest('.shelf-tab');
   if (!b) return;
-  shelfTab = b.dataset.shelf;
-  localStorage.setItem('shelf-tab', shelfTab);
-  renderTabs();
+  setTab(b.dataset.shelf);
   render(searchEl.value, true);
+});
+
+// What narrows the shelf: the search words and the chosen shelf pill. (Covers / list and book size are
+// Display settings for this smartboard, so "Reset all" leaves them alone.)
+const filters = () => ({ q: searchEl.value, tab: shelfTab });
+const isNarrowed = () => Boolean(searchEl.value.trim()) || (shelfTab !== 'All' && !tabsEl.classList.contains('hidden'));
+function applyFilters({ q, tab }) {
+  setTab(tab);
+  searchEl.value = q;
+  // The input event also updates the search box's look and draws the shelf.
+  searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+}
+// One step back to every book, with Undo to go back to exactly what was showing.
+function resetAll(message = 'Showing all books again') {
+  const before = filters();
+  applyFilters({ q: '', tab: 'All' });
+  UI.notify(message, { undo: () => applyFilters(before) });
+}
+resetBtn.addEventListener('click', () => {
+  resetAll();
+  // The button goes away, so keep the keyboard nearby instead of losing it.
+  countEl.focus({ preventScroll: true });
 });
 
 let books = [];
@@ -82,7 +110,12 @@ function render(filter, animate) {
   const q = (filter || '').trim().toLowerCase();
   // A search looks through every shelf; otherwise only the chosen tab is shown.
   const shown = books.filter((b) => (q ? `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
-  countEl.textContent = shown.length === 1 ? '1 book' : `${shown.length} books`;
+  const narrowed = books.length > 0 && isNarrowed();
+  countEl.textContent = narrowed
+    ? `Showing ${shown.length} of ${books.length} books`
+    : shown.length === 1 ? '1 book' : `${shown.length} books`;
+  resetBtn.classList.toggle('hidden', !narrowed);
+  toolbarEl.classList.toggle('narrowed', narrowed);
   shelvesEl.classList.toggle('animate-in', Boolean(animate));
   shelvesEl.setAttribute('aria-busy', 'false');
   if (!books.length && currentSide() === 'korean') {
@@ -100,9 +133,11 @@ function render(filter, animate) {
   if (!shown.length) {
     shelvesEl.innerHTML = emptyState('search', 'No books match your search.', 'Try a different word, or clear the search to see every book.', '<button class="btn secondary" type="button" data-clear>Clear search</button>');
     shelvesEl.querySelector('[data-clear]').addEventListener('click', () => {
+      const was = searchEl.value;
       searchEl.value = '';
       searchEl.dispatchEvent(new Event('input', { bubbles: true }));
       searchEl.focus();
+      UI.notify('Search cleared', { undo: () => applyFilters({ q: was, tab: shelfTab }) });
     });
     recentEl.classList.add('hidden');
     return;
