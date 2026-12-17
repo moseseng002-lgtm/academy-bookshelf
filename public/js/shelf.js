@@ -19,6 +19,9 @@ const menuBtn = document.getElementById('menuBtn');
 menuBtn.innerHTML = icon('menu') + '<span>Menu</span>';
 const buildShelfMenu = (manage) => pageMenu({ canManage: manage });
 let canManage = false;
+// Teachers (not students) get custom collections and warm-up prompts (collections.js, warmup.js).
+let teacherMode = false;
+const hasCollections = () => teacherMode && typeof Collections !== 'undefined';
 let shelfTab = Store.get('shelf-tab', 'All'); // an unknown shelf name falls back to 'All' in renderTabs()
 // Under the top bar: the shelf filter pills, how many books are shown (with "Reset all" when the
 // search or a shelf pill hides some of them), and covers / list.
@@ -76,17 +79,41 @@ if ('IntersectionObserver' in window) {
 
 // One tab for each shelf, plus "All books". With only one shelf, the tabs are the levels instead.
 // (Whether there is more than one shelf is worked out once in setBooks, not for every book.)
+// Then the teacher's own collections, and a button to make and manage them.
 let manyShelves = false;
+let shelfPills = false; // more than one shelf (or level) pill is shown
 const tabKey = (b) => (manyShelves ? b.shelf : b.level || 'Other');
+const COLL_TAB = 'collection:';
+const collTab = (c) => COLL_TAB + c.id;
+const collections = () => (hasCollections() ? Collections.list() : []);
+// The collection the shelf is showing (null for a shelf pill or All).
+const activeCollection = () => (shelfTab.startsWith(COLL_TAB) ? collections().find((c) => collTab(c) === shelfTab) || null : null);
+const collCount = (c) => { const ids = new Set(c.books); return books.reduce((n, b) => n + (ids.has(b.id) ? 1 : 0), 0); };
 function renderTabs() {
   const counts = new Map();
   for (const b of books) counts.set(tabKey(b), (counts.get(tabKey(b)) || 0) + 1);
   const names = [...counts.keys()];
-  if (!names.includes(shelfTab)) shelfTab = 'All';
-  tabsEl.classList.toggle('hidden', names.length < 2);
+  const colls = collections();
+  if (shelfTab !== 'All' && !names.includes(shelfTab) && !activeCollection()) shelfTab = 'All';
+  shelfPills = names.length >= 2;
+  tabsEl.classList.toggle('hidden', !shelfPills && !hasCollections());
   toolbarEl.classList.toggle('hidden', !books.length);
   const count = (n) => (n === 'All' ? books.length : counts.get(n) || 0);
-  tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}" aria-pressed="${n === shelfTab}">${n === 'All' ? 'All books' : escapeHtml(n)} <small>${count(n)}</small></button>`).join('');
+  const hadFocus = tabsEl.contains(document.activeElement) ? document.activeElement.dataset.shelf || 'manage' : null;
+  tabsEl.innerHTML = (shelfPills || colls.length ? ['All', ...(shelfPills ? names : [])] : []).map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}" aria-pressed="${n === shelfTab}">${n === 'All' ? 'All books' : escapeHtml(n)} <small>${count(n)}</small></button>`).join('')
+    + (colls.length ? '<span class="tab-sep" aria-hidden="true"></span>' : '')
+    + colls.map((c) => `<button class="shelf-tab coll-tab ${collTab(c) === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(collTab(c))}" aria-pressed="${collTab(c) === shelfTab}" title="Collection: ${escapeHtml(c.name)}">${icon('collection')}<span class="no-translate">${escapeHtml(c.name)}</span> <small>${collCount(c)}</small></button>`).join('')
+    + (hasCollections() ? `<button class="shelf-tab coll-manage" type="button" data-coll-manage title="Make, rename, delete, export or import collections">${icon(colls.length ? 'gear' : 'plus')}<span>${colls.length ? 'Collections' : 'New collection'}</span></button>` : '');
+  if (hadFocus) {
+    const back = hadFocus === 'manage' ? tabsEl.querySelector('[data-coll-manage]') : [...tabsEl.querySelectorAll('[data-shelf]')].find((x) => x.dataset.shelf === hadFocus);
+    if (back) back.focus({ preventScroll: true });
+  }
+}
+function openCollections() {
+  Collections.openManager({
+    countIn: collCount,
+    onPick: (id) => { setTab(COLL_TAB + id); render(searchEl.value, true); },
+  });
 }
 function setTab(name) {
   shelfTab = name;
@@ -94,7 +121,8 @@ function setTab(name) {
   renderTabs();
 }
 tabsEl.addEventListener('click', (e) => {
-  const b = e.target.closest('.shelf-tab');
+  if (e.target.closest('[data-coll-manage]')) { openCollections(); return; }
+  const b = e.target.closest('.shelf-tab[data-shelf]');
   if (!b) return;
   setTab(b.dataset.shelf);
   render(searchEl.value, true);
@@ -103,7 +131,7 @@ tabsEl.addEventListener('click', (e) => {
 // What narrows the shelf: the search words and the chosen shelf pill. (Covers / list and book size are
 // Display settings for this smartboard, so "Reset all" leaves them alone.)
 const filters = () => ({ q: searchEl.value, tab: shelfTab });
-const isNarrowed = () => Boolean(searchEl.value.trim()) || (shelfTab !== 'All' && !tabsEl.classList.contains('hidden'));
+const isNarrowed = () => Boolean(searchEl.value.trim()) || Boolean(activeCollection()) || (shelfTab !== 'All' && shelfPills);
 function applyFilters({ q, tab }) {
   setTab(tab);
   searchEl.value = q;
@@ -143,7 +171,9 @@ function render(filter, animate) {
   // A search looks through every shelf; otherwise only the chosen tab is shown.
   // Search: any case, extra spaces and full-width letters are ignored, and every word must be found
   // in the title, subtitle, level, shelf, description or tags (BookData.matchesQuery, on text made once in setBooks).
-  const shown = books.filter((b) => (q ? BookData.matchesQuery(b, q) : shelfTab === 'All' || tabKey(b) === shelfTab));
+  const coll = q ? null : activeCollection();
+  const inColl = coll ? new Set(coll.books) : null;
+  const shown = books.filter((b) => (q ? BookData.matchesQuery(b, q) : inColl ? inColl.has(b.id) : shelfTab === 'All' || tabKey(b) === shelfTab));
   const narrowed = books.length > 0 && isNarrowed();
   countEl.textContent = narrowed
     ? `Showing ${shown.length} of ${books.length} books`
@@ -166,6 +196,13 @@ function render(filter, animate) {
     shelvesEl.innerHTML = canManage
       ? emptyState('book', 'No books yet', 'Add your first book and it will show up here.', '<a class="btn" href="/manage#add">Add your first book</a>')
       : emptyState('book', 'No books yet', 'Put a folder with a PDF inside the library folder, then refresh this page.');
+    return;
+  }
+  if (!shown.length && coll) {
+    shelvesEl.innerHTML = emptyState('collection', `No books in “${coll.name}” yet`,
+      'Use the collection button on a book (or press C on a book) to add it here.',
+      '<button class="btn secondary" type="button" data-all>Show all books</button>');
+    shelvesEl.querySelector('[data-all]').addEventListener('click', () => { setTab('All'); render(searchEl.value, true); });
     return;
   }
   if (!shown.length) {
@@ -339,8 +376,14 @@ function bookCard(b, i = 0) {
     </a>
     <span class="btn secondary small list-open" aria-hidden="true">${page ? 'Continue' : 'Open'}</span>
     <button class="book-info" type="button" title="Details" aria-label="Details: ${escapeHtml(b.title)}">${icon('info')}</button>
-    <button class="book-pin" type="button" title="Pin to Today's lesson" aria-label="Pin to Today's lesson: ${escapeHtml(b.title)}" aria-pressed="false">${icon('pin')}</button>`;
+    <button class="book-pin" type="button" title="Pin to Today's lesson" aria-label="Pin to Today's lesson: ${escapeHtml(b.title)}" aria-pressed="false">${icon('pin')}</button>
+    ${hasCollections() ? `<button class="book-coll" type="button" title="Add to collection" aria-label="Add to collection: ${escapeHtml(b.title)}" aria-haspopup="dialog" aria-expanded="false">${icon('collection')}</button>` : ''}`;
   card.querySelector('.book-info').addEventListener('click', (e) => { e.preventDefault(); showDetails(b); });
+  const collBtn = card.querySelector('.book-coll');
+  if (collBtn) {
+    collBtn.addEventListener('click', (e) => { e.preventDefault(); Collections.openMenu(collBtn, b); });
+    card.classList.toggle('in-coll', Collections.isIn(b.id));
+  }
   card.querySelector('.book-pin').addEventListener('click', (e) => { e.preventDefault(); togglePin(b); });
   paintPinButton(card, isPinned(b.id));
   card.querySelector('.list-open').addEventListener('click', () => card.querySelector('.book-link').click());
@@ -412,7 +455,21 @@ function showDetails(b) {
   const cover = s.body.querySelector('.book-cover');
   wireCoverGlow(cover, { title: b.title, onFail: () => makeCover(cover, b) });
   if (!b.coverUrl) makeCover(cover, b);
+  // Teachers: which collections the book is in, and warm-up questions to start the class with.
+  if (hasCollections()) s.body.appendChild(Collections.detailSection(b));
+  if (teacherMode && typeof WarmUp !== 'undefined') s.body.appendChild(WarmUp.detailSection(b));
 }
+
+// ---------------------------------------------------------------- Collections changed
+// (here, in the drawer, or in another tab): the pills, the marks on the covers, and the shelf if it
+// is showing a collection.
+document.addEventListener('collections-change', () => {
+  if (!books.length || !hasCollections()) return;
+  const cards = new Set([...cardCache.values(), ...shelvesEl.querySelectorAll('.book-card[data-book]')]);
+  cards.forEach((c) => c.classList.toggle('in-coll', Collections.isIn(c.dataset.book)));
+  renderTabs();
+  render(searchEl.value);
+});
 
 // ---------------------------------------------------------------- Today's lesson (pinned books)
 // The teacher pins the books for today's class, and they stay at the top of the page, numbered 1-9,
@@ -604,6 +661,11 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'p') { e.preventDefault(); togglePin(b); }
   else if (k === 'i') { e.preventDefault(); showDetails(b); }
+  else if (k === 'c' && hasCollections()) {
+    e.preventDefault();
+    const card = onBook.closest('.book-card');
+    Collections.openMenu((card && card.querySelector('.book-coll')) || onBook, b);
+  }
 });
 
 // Escape with nothing else open, and the keyboard not in a box: show every book again (with Undo).
@@ -637,6 +699,7 @@ UI.addShortcuts('Bookshelf', [
   [['←', '↑', '→', '↓'], 'Move between books'],
   [['P'], 'Pin or unpin the selected book'],
   [['I'], 'Details of the selected book'],
+  [['C'], 'Add the selected book to a collection (teachers)'],
   [['Esc'], 'Close the top drawer or menu, then clear the search, then show all books'],
 ]);
 
@@ -704,6 +767,7 @@ try {
   document.title = data.siteName;
   setBooks(data.books);
   canManage = Boolean(data.canManage);
+  teacherMode = data.role === 'teacher';
   buildShelfMenu(canManage);
   sectionNav('books', data.role);
   renderTabs();

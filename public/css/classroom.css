@@ -1,0 +1,128 @@
+/* Custom collections and warm-up prompts (collections.js, warmup.js). Loaded after theme.css on the
+   bookshelf. Uses the theme's colour tokens only, so Light, Dark and High contrast all follow. */
+
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------------------------------------------------------------- Collection pills in the shelf toolbar */
+.shelf-tabs .tab-sep { flex: none; align-self: center; width: 1px; height: 26px; margin: 0 var(--s-1); background: var(--border-strong); }
+.shelf-tab.coll-tab svg.icon, .shelf-tab.coll-manage svg.icon { width: 18px; height: 18px; flex: none; }
+.shelf-tab.coll-tab { border-style: dashed; }
+.shelf-tab.coll-tab.active { border-style: solid; }
+.shelf-tab.coll-manage { color: var(--fg-3); background: transparent; border-color: transparent; box-shadow: none; }
+.shelf-tab.coll-manage:hover { color: var(--fg); background: var(--surface-2); border-color: var(--border); }
+:root[data-theme="contrast"] .shelf-tab.coll-tab { border-width: 2px; }
+
+/* ---------------------------------------------------------------- The collection button on each cover */
+.book-coll { position: absolute; z-index: 5; top: calc(var(--s-2) + 48px); right: var(--s-2); width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0;
+  display: grid; place-items: center; background: rgba(255, 255, 255, .92); color: #1b2132; box-shadow: 0 2px 8px rgba(0,0,0,.25); cursor: pointer;
+  opacity: 0; transform: scale(.9); transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), background-color var(--t-fast); }
+.book-coll svg.icon { width: 20px; height: 20px; }
+.book-coll:hover { background: #fff; }
+.book-coll:focus-visible, .book-coll.open { opacity: 1; transform: none; }
+.book-card.in-coll .book-coll { background: var(--fg); color: var(--bg); }
+@media (hover: hover) { .book-card:hover .book-coll { opacity: 1; transform: none; } }
+@media (hover: none) { .book-coll { opacity: 1; transform: none; width: 44px; height: 44px; top: calc(var(--s-2) + 52px); } }
+.view-list .book-coll { position: static; flex: none; order: 3; opacity: 1; transform: none; margin-right: var(--s-2); background: transparent; color: var(--fg-3); box-shadow: none; }
+.view-list .book-card.in-coll .book-coll { background: var(--surface-2); color: var(--fg); }
+
+/* ---------------------------------------------------------------- The checklist (card menu and details drawer) */
+.coll-menu { position: fixed; z-index: 880; width: min(320px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow-y: auto; padding: var(--s-2); transform-origin: top right; }
+.coll-menu .menu-heading { padding: 8px 10px 6px; text-transform: uppercase; font-weight: 700; }
+.coll-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.coll-check { display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: 6px 10px; border-radius: var(--r-sm); cursor: pointer; font-weight: 550; color: var(--fg); }
+.coll-check:hover { background: var(--surface-2); }
+.coll-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.coll-box { flex: none; width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--border-strong); display: grid; place-items: center; background: var(--surface); transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+.coll-box svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.coll-check input:checked + .coll-box { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.coll-check input:checked + .coll-box svg { opacity: 1; }
+.coll-check input:focus-visible + .coll-box { box-shadow: var(--ring); border-color: var(--accent); }
+.coll-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.coll-none { margin: var(--s-2) 10px; color: var(--fg-3); font-size: var(--fs-sm); }
+.coll-new { display: flex; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-2) 4px 2px; border-top: var(--border-w) solid var(--border); }
+.coll-checklist:not(.compact) .coll-new { border-top: 0; padding: 0; }
+.coll-new input, .coll-rename input, .wu-add textarea, .wu-edit textarea {
+  flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: var(--r-md); border: var(--border-w) solid var(--border-strong);
+  background: var(--surface); color: var(--fg); font: inherit; font-size: 16px; }
+.coll-new input:focus, .coll-rename input:focus, .wu-add textarea:focus, .wu-edit textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+.coll-new .btn, .coll-rename .btn { margin: 0; flex: none; min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.coll-new .btn svg.icon { width: 18px; height: 18px; }
+.coll-new.big input { min-height: 52px; font-size: 17px; }
+.coll-new.big .btn { min-height: 52px; padding: 10px 18px; font-size: 16px; }
+
+/* ---------------------------------------------------------------- Sections in the details drawer */
+.detail-section { margin-top: var(--s-8); padding-top: var(--s-6); border-top: var(--border-w) solid var(--border); }
+.detail-h-row { display: flex; align-items: center; gap: var(--s-2); }
+.detail-h-row .detail-h { flex: 1; }
+.detail-h { display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); font-size: var(--fs-lg); font-weight: 700; color: var(--fg); letter-spacing: -.01em; }
+.detail-h svg.icon { width: 22px; height: 22px; color: var(--accent); flex: none; }
+.detail-h-row .btn { margin: 0 0 var(--s-3); }
+.detail-section .btn.small { margin-top: 0; min-height: 40px; padding: 6px 12px; font-size: 15px; gap: 6px; }
+.detail-section .btn.small svg.icon { width: 18px; height: 18px; }
+.detail-section .btn.icon-only { width: 40px; }
+
+/* ---------------------------------------------------------------- Warm-up prompts */
+.wu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.wu-item { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--surface-2); border: var(--border-w) solid var(--border); }
+.wu-item.own { background: var(--surface); }
+.wu-label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-soft-fg); margin-bottom: 2px; }
+:root[data-theme="dark"] .wu-label { color: var(--accent); }
+.wu-text p { margin: 0; font-size: 17px; line-height: 1.45; color: var(--fg); }
+.wu-actions { display: flex; align-items: center; gap: var(--s-1); flex-wrap: wrap; }
+.wu-actions .wu-project { margin-right: auto; }
+.wu-sub { margin: var(--s-6) 0 var(--s-2); font-size: 15px; font-weight: 700; color: var(--fg-2); }
+.wu-empty { color: var(--fg-3); font-size: var(--fs-sm); padding: var(--s-2) 0; }
+.wu-add { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
+.wu-add textarea, .wu-edit textarea { resize: vertical; line-height: 1.4; }
+.wu-add .btn { align-self: flex-start; }
+.wu-edit { display: flex; flex-direction: column; gap: var(--s-2); }
+
+/* ---------------------------------------------------------------- Project on screen */
+.wu-stage { position: fixed; inset: 0; z-index: 990; display: grid; grid-template-rows: auto 1fr auto; padding: clamp(16px, 3vw, 40px);
+  background: #ffffff; color: #0b0d12; opacity: 0; transition: opacity var(--t-med) var(--ease); }
+.wu-stage.open { opacity: 1; }
+:root[data-theme="dark"] .wu-stage { background: #000000; color: #ffffff; }
+.wu-stage:focus { outline: none; }
+.wu-stage-top { display: flex; align-items: center; gap: var(--s-4); font-size: clamp(16px, 1.4vw, 24px); font-weight: 600; opacity: .7; }
+.wu-stage-top:focus-within, .wu-stage-top:hover { opacity: 1; }
+.wu-stage-book { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wu-stage-count { font-variant-numeric: tabular-nums; }
+.wu-stage-q { align-self: center; justify-self: center; margin: 0; max-width: 22ch; text-align: center; font-weight: 750; line-height: 1.15; letter-spacing: -.02em;
+  font-size: clamp(40px, 7.2vw, 150px); overflow-wrap: anywhere; text-wrap: balance; }
+.wu-stage-q[data-len="m"] { max-width: 24ch; font-size: clamp(36px, 6vw, 124px); }
+.wu-stage-q[data-len="l"] { max-width: 28ch; font-size: clamp(32px, 4.9vw, 100px); }
+.wu-stage-q[data-len="xl"] { max-width: 34ch; font-size: clamp(28px, 3.8vw, 80px); line-height: 1.2; }
+.wu-stage-nav { display: flex; justify-content: center; gap: var(--s-6); }
+.wu-stage-nav[hidden] { display: none; }
+.wu-stage-btn { width: 56px; height: 56px; border-radius: 50%; border: 2px solid currentColor; background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; opacity: .8; }
+.wu-stage-btn:hover { opacity: 1; }
+.wu-stage-btn:focus-visible { opacity: 1; outline: 4px solid var(--accent); outline-offset: 3px; }
+.wu-stage-btn svg.icon { width: 26px; height: 26px; }
+.wu-stage-btn.big { width: 72px; height: 72px; }
+.wu-stage-btn.big svg.icon { width: 34px; height: 34px; }
+.wu-stage-btn:disabled { opacity: .2; cursor: default; }
+
+/* ---------------------------------------------------------------- Manage collections drawer */
+.coll-help { margin: 0 0 var(--s-4); color: var(--fg-2); font-size: 15px; line-height: 1.5; }
+.coll-rows { list-style: none; margin: var(--s-6) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.coll-row { display: flex; align-items: center; gap: var(--s-1); padding: 4px 4px 4px 0; border-bottom: var(--border-w) solid var(--border); }
+.coll-row .btn { margin: 0; min-height: 40px; padding: 6px 10px; font-size: 14.5px; gap: 6px; }
+.coll-row .btn svg.icon { width: 18px; height: 18px; }
+.coll-row .btn.danger { color: var(--red-fg); }
+.coll-row .btn.danger:hover { background: var(--red-soft); }
+.coll-row-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); min-height: 48px; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg); font: inherit; font-weight: 600; font-size: 16px; text-align: left; cursor: pointer; }
+.coll-row-pick:hover { background: var(--surface-2); }
+.coll-row-pick span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.coll-row-pick svg.icon { width: 20px; height: 20px; color: var(--fg-3); flex: none; }
+.coll-row-pick small { flex: none; font-size: 12.5px; color: var(--fg-3); background: var(--surface-2); border-radius: var(--r-pill); padding: 2px 8px; }
+.coll-rename { flex: 1; display: flex; gap: var(--s-2); align-items: center; padding: 4px 0; }
+.coll-backup { margin-top: var(--s-8); padding-top: var(--s-6); border-top: var(--border-w) solid var(--border); }
+.coll-backup h3 { margin: 0 0 var(--s-2); font-size: 16px; }
+.coll-backup p { margin: 0 0 var(--s-4); color: var(--fg-3); font-size: 14.5px; line-height: 1.5; }
+.coll-backup-btns { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+.coll-backup-btns .btn { margin: 0; min-height: 48px; }
+.coll-backup-btns .btn:disabled { opacity: .5; cursor: default; }
+@media (max-width: 640px) {
+  .coll-row .btn span { display: none; }
+  .wu-actions .wu-project span { display: none; }
+}
