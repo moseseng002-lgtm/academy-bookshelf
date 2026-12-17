@@ -2,6 +2,8 @@
 // - Display settings: Light, Dark or High contrast, kept on this smartboard.
 // - The top bar: a search box with a magnifier ("/" jumps to it) and a Display button next to Menu.
 // - UI.sheet(): slide-over drawers and centred dialogs, used instead of browser pop-ups.
+// - UI.notify(): a short message at the bottom of the screen, with an Undo button when the change can be taken back.
+// - Escape always closes only the top thing: the newest drawer, else an open menu, else the search box.
 // Load after common.js. The theme itself is put on the page by a one-line script in each page's <head>,
 // so the page never flashes white before going dark.
 (function () {
@@ -40,6 +42,8 @@
   // UI.sheet({ title, body, foot, side: true }) shows a slide-over drawer (side) or a centred dialog.
   // body and foot are HTML strings or elements. Returns { el, body, close }.
   let openSheets = 0;
+  // Open drawers, oldest first. Escape and Tab belong to the newest one only.
+  const sheetStack = [];
   function sheet({ title, body, foot, side = true, label, onClose } = {}) {
     const opener = document.activeElement;
     const backdrop = document.createElement('div');
@@ -60,6 +64,7 @@
     if (foot) put(el.querySelector('.sheet-foot'), foot);
     document.body.append(backdrop, el);
     openSheets++;
+    sheetStack.push(el);
     document.documentElement.style.overflow = 'hidden';
     requestAnimationFrame(() => requestAnimationFrame(() => { backdrop.classList.add('open'); el.classList.add('open'); }));
     const first = el.querySelector('.sheet-foot .btn, .sheet-body input:checked, .sheet-body button, .sheet-body a, .sheet-close');
@@ -72,6 +77,8 @@
       backdrop.classList.remove('open');
       el.classList.remove('open');
       document.removeEventListener('keydown', onKey, true);
+      const at = sheetStack.indexOf(el);
+      if (at >= 0) sheetStack.splice(at, 1);
       const done = () => { backdrop.remove(); el.remove(); };
       el.addEventListener('transitionend', done, { once: true });
       setTimeout(done, 500);
@@ -80,6 +87,8 @@
       if (onClose) onClose();
     }
     function onKey(e) {
+      // A drawer opened on top of this one handles the key; menus and the search box never see it.
+      if (sheetStack[sheetStack.length - 1] !== el) return;
       if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
       if (e.key !== 'Tab') return;
       // Keep the keyboard inside the dialog
@@ -93,6 +102,47 @@
     backdrop.addEventListener('click', close);
     el.querySelector('.sheet-close').addEventListener('click', close);
     return { el, body: el.querySelector('.sheet-body'), close };
+  }
+
+  // ---------------------------------------------------------------- Messages with Undo
+  // UI.notify(text, { undo, ms }) shows a short message at the bottom of the screen. It never takes the
+  // focus and never blocks the page. With undo, an Undo button calls it once and the message goes away.
+  // A newer message replaces the older one (whose Undo is then gone). The timer waits while the mouse
+  // or the keyboard is on the message.
+  let toastEl = null;
+  let toastTimer = null;
+  function notify(text, { undo, ms = undo ? 8000 : 4000 } = {}) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'ui-toast';
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toastEl);
+      const hold = () => clearTimeout(toastTimer);
+      const resume = () => { if (toastEl.classList.contains('show')) toastTimer = setTimeout(hideToast, 2500); };
+      toastEl.addEventListener('pointerenter', hold);
+      toastEl.addEventListener('pointerleave', resume);
+      toastEl.addEventListener('focusin', hold);
+      toastEl.addEventListener('focusout', resume);
+      toastEl.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); hideToast(); } });
+    }
+    clearTimeout(toastTimer);
+    toastEl.innerHTML = `<span class="ui-toast-text"></span>${undo ? `<button class="ui-toast-undo" type="button">${icon('undo')}<span>Undo</span></button>` : ''}
+      <button class="ui-toast-close" type="button" title="Close" aria-label="Close">${icon('close')}</button>`;
+    toastEl.querySelector('.ui-toast-text').textContent = text;
+    if (undo) {
+      toastEl.querySelector('.ui-toast-undo').addEventListener('click', () => { hideToast(); undo(); }, { once: true });
+    }
+    toastEl.querySelector('.ui-toast-close').addEventListener('click', hideToast);
+    toastEl.classList.add('show');
+    toastTimer = setTimeout(hideToast, ms);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    if (!toastEl) return;
+    const hadFocus = toastEl.contains(document.activeElement);
+    toastEl.classList.remove('show');
+    if (hadFocus) document.activeElement.blur();
   }
 
   // ---------------------------------------------------------------- Display settings
@@ -146,8 +196,20 @@
         search.focus();
         search.select();
       });
+      // Escape in the search box: an open menu closes first; then the words are cleared (with Undo);
+      // pressed again on an empty box, the cursor leaves the box. Nothing else on the page changes.
       search.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && search.value) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (e.key !== 'Escape' || document.querySelector('.menu:not(.hidden)')) return;
+        e.preventDefault();
+        if (!search.value) { search.blur(); return; }
+        const was = search.value;
+        search.value = '';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        notify('Search cleared', { undo: () => {
+          search.value = was;
+          search.dispatchEvent(new Event('input', { bubbles: true }));
+          search.focus();
+        } });
       });
     }
     // Display button beside Menu
@@ -181,5 +243,6 @@
     setPref,
     openDisplay,
     addSetting: (s) => extraSettings.push(s),
+    notify,
   };
 })();

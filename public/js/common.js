@@ -414,7 +414,12 @@ function makeMenu(button, items) {
     if (b) list[Number(b.dataset.i)].onClick();
   });
   document.addEventListener('pointerdown', (e) => { if (!wrap.contains(e.target) && e.target !== button && !button.contains(e.target)) hide(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  // Escape closes an open menu and puts the keyboard back on its button; a closed menu ignores it.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || wrap.classList.contains('hidden')) return;
+    hide();
+    if (wrap.contains(document.activeElement)) button.focus();
+  });
   return wrap;
 }
 
