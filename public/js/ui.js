@@ -23,6 +23,8 @@
 
   // ---------------------------------------------------------------- Preferences (this smartboard only)
   const PREFS = { theme: ['light', 'dark', 'contrast'], 'book-size': ['normal', 'large'], 'shelf-view': ['grid', 'list'] };
+  // Season and background effect (seasons.js, loaded in <head>)
+  if (window.Seasons) { PREFS.season = Seasons.MODES; PREFS['season-effects'] = Seasons.EFFECT_MODES; }
   function getPref(name) {
     let v = null;
     try { v = localStorage.getItem(name); } catch (e) { /* private mode */ }
@@ -149,7 +151,9 @@
 
   // ---------------------------------------------------------------- Display settings
   // Pages can add their own settings (the bookshelf adds book size and list view).
+  // { first: true } puts a setting straight under Theme (seasons.js uses it for Season and Background effect).
   const extraSettings = [];
+  let firstSettings = 0;
   function choiceGroup(name, options, cls = '') {
     const current = getPref(name);
     return `<div class="choice-grid ${cls}" role="radiogroup">${options.map(([value, label, art]) => `
@@ -166,7 +170,7 @@
           ['contrast', 'High contrast', '<span class="swatch-preview contrast"><i></i><b><span></span><span></span></b></span>'],
         ])}
       </section>
-      ${extraSettings.map((s) => `<section class="setting"><h3>${escapeHtml(s.title)}</h3>${s.help ? `<p>${escapeHtml(s.help)}</p>` : ''}${choiceGroup(s.name, s.options, 'two')}</section>`).join('')}
+      ${extraSettings.map((s) => `<section class="setting"><h3>${escapeHtml(s.title)}</h3>${s.help ? `<p>${escapeHtml(s.help)}</p>` : ''}${choiceGroup(s.name, s.options, s.cls || 'two')}</section>`).join('')}
       <button class="btn secondary shortcuts-btn" type="button">${icon('keyboard')}<span>Keyboard shortcuts</span></button>`;
     const s = sheet({ title: 'Display', body });
     s.body.querySelector('.shortcuts-btn').addEventListener('click', openShortcuts);
@@ -286,7 +290,7 @@
     getPref,
     setPref,
     openDisplay,
-    addSetting: (s) => extraSettings.push(s),
+    addSetting: (s) => { if (s.first) extraSettings.splice(firstSettings++, 0, s); else extraSettings.push(s); },
     addShortcuts,
     openShortcuts,
     // True while a drawer or dialog is open (including one still sliding in or out).

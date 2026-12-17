@@ -1,0 +1,96 @@
+/* Seasons and holidays (see public/js/seasons.js). Loaded after theme.css on the bookshelf pages.
+   Only colour tokens change, so every page keeps its layout. High contrast is never recoloured.
+
+   Contrast checked (WCAG 2.x):
+                 Light: white on accent | accent-soft-fg on accent-soft     Dark: accent-fg on accent | accent on page
+   Spring        5.6 : 1  | 6.7 : 1                                         8.0 : 1 | 8.4 : 1
+   Summer        5.6 : 1  | 6.6 : 1                                         8.1 : 1 | 9.4 : 1
+   Autumn        5.1 : 1  | 6.3 : 1                                         8.4 : 1 | 9.0 : 1
+   Winter        6.4 : 1  | 7.5 : 1                                         8.3 : 1 | 8.9 : 1
+   Holiday       6.5 : 1  | 7.6 : 1                                         8.0 : 1 | 8.2 : 1
+   (The standard Light accent is 3.6 : 1 with white, so every season reads at least as well.)
+   Body text stays #1b2132 on every tint: 14.8 : 1 or more.
+
+   To add a look: copy one block in Light and Dark, give it a new data-season name, and add the name
+   to LOOKS and EFFECTS in seasons.js. */
+
+/* ---------------------------------------------------------------- Light */
+:root[data-season="spring"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  --accent: #b8336a; --accent-hover: #99244f; --accent-soft: #fcebf2; --accent-soft-fg: #99244f; --bg: #fbf6f8;
+  --season-rgb: 184, 51, 106; --fx-1: #e7a0bd; --fx-2: #f2c4d6; --fx-3: #f6d9b8; }
+:root[data-season="summer"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  --accent: #0b7285; --accent-hover: #0a5c6b; --accent-soft: #e0f3f5; --accent-soft-fg: #0a5c6b; --bg: #f3f8f8;
+  --season-rgb: 11, 114, 133; --fx-1: #e2c25e; --fx-2: #8fcfc4; }
+:root[data-season="autumn"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  --accent: #b4501a; --accent-hover: #8f3d10; --accent-soft: #fbeadc; --accent-soft-fg: #8f3d10; --bg: #f9f5ef;
+  --season-rgb: 180, 80, 26; --fx-1: #d9843f; --fx-2: #c9a14a; --fx-3: #b9603a; }
+:root[data-season="winter"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  --accent: #2b5ea7; --accent-hover: #1f4a87; --accent-soft: #e5edf8; --accent-soft-fg: #1f4a87; --bg: #f4f6f9;
+  --season-rgb: 43, 94, 167; --fx-1: #8ea9cc; --fx-2: #b5c7df; }
+:root[data-season="holiday"]:not([data-theme="dark"]):not([data-theme="contrast"]) {
+  --accent: #b3262f; --accent-hover: #8e1c24; --accent-soft: #fbe7e6; --accent-soft-fg: #8e1c24; --bg: #f8f5f2;
+  --season-rgb: 179, 38, 47; --fx-1: #9fb3cc; --fx-2: #c3d0e0; --fx-3: #d8b35e; }
+
+/* ---------------------------------------------------------------- Dark */
+:root[data-theme="dark"][data-season="spring"] {
+  --accent: #f48fb6; --accent-hover: #f7a9c7; --accent-fg: #2a0f1b; --accent-soft: rgba(244, 143, 182, .14); --accent-soft-fg: #f9bdd4; --bg: #141217;
+  --season-rgb: 244, 143, 182; --fx-1: #f4a6c4; --fx-2: #ffd1e1; }
+:root[data-theme="dark"][data-season="summer"] {
+  --accent: #4fc9d6; --accent-hover: #74d6e0; --accent-fg: #08262b; --accent-soft: rgba(79, 201, 214, .14); --accent-soft-fg: #9de3ea; --bg: #0f1517;
+  --season-rgb: 79, 201, 214; --fx-1: #ffe08a; --fx-2: #a8f0e0; }
+:root[data-theme="dark"][data-season="autumn"] {
+  --accent: #f6a15a; --accent-hover: #f8b67e; --accent-fg: #2a1606; --accent-soft: rgba(246, 161, 90, .14); --accent-soft-fg: #fac79c; --bg: #15130f;
+  --season-rgb: 246, 161, 90; --fx-1: #f0a35e; --fx-2: #d9b35e; --fx-3: #d97a4f; }
+:root[data-theme="dark"][data-season="winter"] {
+  --accent: #8db4ff; --accent-hover: #a9c6ff; --accent-fg: #0c1a33; --accent-soft: rgba(141, 180, 255, .14); --accent-soft-fg: #bcd3ff; --bg: #0f131a;
+  --season-rgb: 141, 180, 255; --fx-1: #ffffff; --fx-2: #cfdcf5; }
+:root[data-theme="dark"][data-season="holiday"] {
+  --accent: #ff8a8a; --accent-hover: #ffa3a3; --accent-fg: #2a0b0b; --accent-soft: rgba(255, 138, 138, .14); --accent-soft-fg: #ffbcbc; --bg: #151112;
+  --season-rgb: 255, 138, 138; --fx-1: #ffffff; --fx-2: #dbe4f5; --fx-3: #f3cf72; }
+
+/* Glow and focus rings follow the season (theme.css draws them in the standard orange) */
+:root[data-season]:not([data-theme="contrast"]) {
+  --cover-shadow-hover: 0 2px 4px rgba(16, 24, 40, .10), 0 18px 34px -10px rgba(16, 24, 40, .38), 0 0 0 1px rgba(var(--season-rgb), .35), 0 0 0 6px rgba(var(--season-rgb), .12);
+  --ring: 0 0 0 3px rgba(var(--season-rgb), .35);
+}
+:root[data-theme="dark"][data-season] {
+  --cover-shadow-hover: 0 20px 38px -10px rgba(0, 0, 0, .8), 0 0 0 1px rgba(var(--season-rgb), .5), 0 0 0 6px rgba(var(--season-rgb), .14);
+  --ring: 0 0 0 3px rgba(var(--season-rgb), .4);
+}
+/* High contrast keeps its own colours; the effect is drawn in a quiet grey there */
+:root[data-theme="contrast"][data-season] { --fx-1: #9a9a9a; --fx-2: #c4c4c4; }
+
+/* ---------------------------------------------------------------- Accents */
+/* The line after each shelf name fades from the season's colour */
+:root[data-season]:not([data-theme="contrast"]) .shelf-head::after { background: linear-gradient(90deg, rgba(var(--season-rgb), .45), var(--border) 40%); }
+:root[data-season]:not([data-theme="contrast"]) .topbar { border-bottom-color: rgba(var(--season-rgb), .28); }
+
+/* A small badge on the corner of the logo */
+.topbar .brand { position: relative; }
+.season-mark { position: absolute; left: 26px; top: -7px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
+  background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm), 0 0 0 var(--border-w) var(--border); }
+.season-mark svg.icon { width: 14px; height: 14px; }
+:root[data-theme="contrast"] .season-mark { color: #000; box-shadow: 0 0 0 2px #000; }
+
+/* ---------------------------------------------------------------- Display settings: the season picker */
+.choice-grid.seasons { grid-template-columns: repeat(4, 1fr); }
+.choice-grid.seasons .choice { font-size: 14px; text-align: center; padding: var(--s-3) var(--s-1); }
+.season-swatch { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--sw-soft); color: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); }
+.season-swatch svg.icon { width: 24px; height: 24px; }
+.season-swatch[data-look="standard"] { --sw: #c94622; --sw-soft: #fdeee8; }
+.season-swatch[data-look="auto"] { --sw: #454d61; --sw-soft: #ecebe6; }
+.season-swatch[data-look="spring"] { --sw: #b8336a; --sw-soft: #fcebf2; }
+.season-swatch[data-look="summer"] { --sw: #0b7285; --sw-soft: #e0f3f5; }
+.season-swatch[data-look="autumn"] { --sw: #b4501a; --sw-soft: #fbeadc; }
+.season-swatch[data-look="winter"] { --sw: #2b5ea7; --sw-soft: #e5edf8; }
+.season-swatch[data-look="holiday"] { --sw: #b3262f; --sw-soft: #fbe7e6; }
+@media (max-width: 480px) { .choice-grid.seasons { grid-template-columns: repeat(3, 1fr); } }
+
+/* ---------------------------------------------------------------- The background effect */
+/* Behind everything (z-index -1), below the top bar, and never takes a tap. */
+.season-fx { position: fixed; left: 0; top: var(--topbar-h, 72px); width: 100%; height: calc(100% - var(--topbar-h, 72px)); z-index: -1; pointer-events: none; opacity: .7; }
+:root[data-theme="dark"] .season-fx { opacity: .55; }
+/* Let it show between the books: the page colour is drawn by <html> instead of <body> */
+:root[data-fx="on"] body { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .season-fx { display: none; } }
+@media print { .season-fx, .season-mark { display: none; } }
