@@ -18,11 +18,13 @@
     display: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     shelves: '<path d="M4 4v16M20 4v16M4 9h16M4 15h16"/>',
     pin: '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v6"/>',
+    soundOn: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+    soundOff: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 10l4 4M21 10l-4 4"/>',
     keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   });
 
   // ---------------------------------------------------------------- Preferences (this smartboard only)
-  const PREFS = { theme: ['light', 'dark', 'contrast'], 'book-size': ['normal', 'large'], 'shelf-view': ['grid', 'list'] };
+  const PREFS = { theme: ['light', 'dark', 'contrast'], 'book-size': ['normal', 'large'], 'shelf-view': ['grid', 'list', 'spine'] };
   // Season and background effect (seasons.js, loaded in <head>)
   if (window.Seasons) { PREFS.season = Seasons.MODES; PREFS['season-effects'] = Seasons.EFFECT_MODES; }
   function getPref(name) {
@@ -71,6 +73,7 @@
     sheetStack.push(el);
     document.documentElement.style.overflow = 'hidden';
     requestAnimationFrame(() => requestAnimationFrame(() => { backdrop.classList.add('open'); el.classList.add('open'); }));
+    if (window.Sounds) Sounds.play('open'); // only when sounds are turned on (sounds.js)
     const first = el.querySelector('.sheet-foot .btn, .sheet-body input:checked, .sheet-body button, .sheet-body a, .sheet-close');
     setTimeout(() => (first || el).focus({ preventScroll: true }), 60);
 
@@ -277,6 +280,29 @@
       document.addEventListener('ui-pref', paint);
       display.addEventListener('click', openDisplay);
       actions.append(display, menuBtn);
+      // Sounds on / off (sounds.js). Off until turned on; kept on this smartboard.
+      if (window.Sounds) {
+        const sound = document.createElement('button');
+        sound.type = 'button';
+        sound.id = 'soundBtn';
+        sound.className = 'btn secondary icon-only sound-btn';
+        const paintSound = () => {
+          const on = Sounds.enabled();
+          sound.innerHTML = icon(on ? 'soundOn' : 'soundOff');
+          sound.setAttribute('aria-pressed', String(on));
+          sound.title = on ? 'Sounds on' : 'Sounds off';
+          sound.setAttribute('aria-label', 'Sounds');
+        };
+        paintSound();
+        sound.addEventListener('click', () => {
+          const on = Sounds.setEnabled(!Sounds.enabled());
+          notify(on ? 'Soft sounds on' : 'Sounds off');
+        });
+        document.addEventListener('ui-sounds', paintSound);
+        // Changed in another tab on this smartboard
+        window.addEventListener('storage', (e) => { if (e.key === Sounds.KEY || e.key === null) paintSound(); });
+        actions.prepend(sound);
+      }
     }
     // Keep the shelf toolbar just under the top bar, however tall the top bar is
     const measure = () => document.documentElement.style.setProperty('--topbar-h', bar.offsetHeight + 'px');

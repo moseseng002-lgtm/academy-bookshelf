@@ -57,6 +57,7 @@ async function start() {
   }
   state.book = data.book;
   state.role = data.role;
+  countOpen();
   document.title = `${data.book.title} - ${data.siteName}`;
   $('title').textContent = data.book.title;
   if (data.book.problem) showToast(escapeHtml(data.book.problem), 8000);
@@ -1456,6 +1457,17 @@ const relayout = () => {
 window.addEventListener('resize', relayout);
 document.addEventListener('fullscreenchange', relayout);
 document.addEventListener('focusout', () => { if (layoutWaiting) relayout(); });
+
+// Library insights counts how often each book is opened on this smartboard (usage.js). A refresh of
+// the same book in the same tab is not counted again.
+function countOpen() {
+  if (!window.Usage) return;
+  try {
+    if (sessionStorage.getItem('counted:' + bookId)) return;
+    sessionStorage.setItem('counted:' + bookId, '1');
+  } catch (e) { /* blocked: count it anyway */ }
+  Usage.logOpen(Store, bookId);
+}
 
 // The home page shows the books opened last ("Continue where you left off").
 function rememberRecent() {

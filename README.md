@@ -15,6 +15,7 @@ web browser. Nothing is put on the internet, unless you choose to run it on [an 
 - Tap Flip in the corner of a cover (or press `F`) to turn the book over and read its back cover: the description, level and series, with Open book and Flip back.
 - Display (the sun button at the top): Light, Dark or High contrast, and bigger books for the back of the room. Kept on each smartboard.
 - Season (also under Display): a gentle Spring, Summer, Autumn, Winter or Holiday colour, or Auto by date, with an optional soft snow (or petals, or leaves) far behind the books. Kept on each smartboard.
+- Library insights (Menu > Library insights): books by shelf and level, the books opened most this week on that smartboard, and how many are pinned, with a button to reset the usage history (books, pins, drawings and notes are kept).
 - Open a book as one page or two pages side by side, turn pages with the big arrows, swipe, or the keyboard.
 - Tap the round play buttons on a page to play listening tracks (with slow, normal, fast and repeat) or videos.
 - Write on the page with a pen, mark it with a highlighter, rub lines out, undo, and clear the page.
@@ -731,6 +732,11 @@ Your books, passwords and settings are kept. Drawings on smartboards are kept to
   To change which dates count as which season or holiday, edit `SEASON_MONTHS` and `HOLIDAYS` at the top of
   `public/js/seasons.js` (Christmas, Dec 1 to 31, shows Holiday). Holidays that move each year, like Seollal, can be
   added for one year with full dates.
+- **Soft sounds (off until you turn them on).** The speaker button in the top bar turns on very quiet sounds for a
+  drawer opening, choosing a shelf pill and the Name picker landing on a name. They are made by the browser (no
+  sound files, so nothing to download over the network), are never played while a book's audio or video is playing,
+  and never play in the reader. The choice is kept on that smartboard. The Timer's end-of-time ding is separate and
+  always rings, as before. To change a sound, edit `SOUNDS` at the top of `public/js/sounds.js`.
 - **Using publishers' materials.** Check that your licence for a book allows showing a digital copy in class.
 
 ---
@@ -785,6 +791,7 @@ The app is deliberately small, with no build step:
 | `public/` | The website: `index.html` (shelf), `reader.html` (reader), `login.html`, `css/`, `js/`. |
 | `public/css/theme.css`, `public/js/ui.js` | The look of the bookshelf pages: colours for Light, Dark and High contrast, drawers and dialogs, the top bar. The Inter font is in `public/fonts/` (no internet needed). |
 | `public/css/seasons.css`, `public/js/seasons.js` | Seasons and holidays: the seasonal colours (checked for WCAG AA contrast), Auto by date, and the background effect (one canvas behind the page, at most 60 shapes and 30 frames a second). |
+| `public/js/sounds.js` | Soft interface sounds, off by default: a few quiet tones made with the Web Audio API (no sound files). Skipped while any audio or video is playing. |
 | `public/js/reader.js` | The reader and all smartboard tools. Uses [PDF.js](https://mozilla.github.io/pdf.js/) to draw pages. |
 | `sample-library/` | The sample book. `tools/` has the script that made its PDF. |
 | `test/` | Server tests (`npm test`). |
