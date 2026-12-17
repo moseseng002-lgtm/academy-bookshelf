@@ -1,5 +1,6 @@
 // The bookshelf page: shows every book, grouped by shelf.
 import { GLOW_HTML, wireCoverGlow, enableTilt } from '/js/depth.js';
+import { SPINE_ICON, spineHTML, enableSpinePreview } from '/js/spines.js';
 
 // PDF.js (about 540 KB) is only needed to draw page 1 for a book with no cover picture that isn't
 // remembered yet, so it is fetched the first time that happens instead of before the shelf can show.
@@ -34,6 +35,7 @@ toolbarEl.innerHTML = `
     <div class="seg-toggle" role="group" aria-label="Shelf view">
       <button type="button" data-view="grid" title="Show covers" aria-label="Show covers">${icon('grid')}</button>
       <button type="button" data-view="list" title="Show as a list" aria-label="Show as a list">${icon('list')}</button>
+      <button type="button" data-view="spine" title="Show as spines" aria-label="Show as spines">${SPINE_ICON}</button>
     </div>
   </div>`;
 const tabsEl = toolbarEl.querySelector('.shelf-tabs');
@@ -49,10 +51,12 @@ if (!recentEl.isConnected) shelvesEl.parentNode.insertBefore(recentEl, toolbarEl
 const todayEl = document.getElementById('today-wrap') || Object.assign(document.createElement('div'), { className: 'today-wrap hidden' });
 if (!todayEl.isConnected) shelvesEl.parentNode.insertBefore(todayEl, recentEl);
 
-// Covers or list, and the book size, are kept on this smartboard (Display settings).
+// Covers, list or spines, and the book size, are kept on this smartboard (Display settings).
+const spineView = () => shelvesEl.classList.contains('view-spine');
 function paintView() {
   const view = UI.getPref('shelf-view');
   shelvesEl.classList.toggle('view-list', view === 'list');
+  shelvesEl.classList.toggle('view-spine', view === 'spine');
   toolbarEl.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
 }
 toolbarEl.querySelector('.seg-toggle').addEventListener('click', (e) => {
@@ -62,7 +66,7 @@ toolbarEl.querySelector('.seg-toggle').addEventListener('click', (e) => {
 document.addEventListener('ui-pref', (e) => {
   if (e.detail.name === 'shelf-view') { paintView(); render(searchEl.value, true); }
 });
-UI.addSetting({ name: 'shelf-view', title: 'Books on the shelf', options: [['grid', 'Covers', icon('grid')], ['list', 'List', icon('list')]] });
+UI.addSetting({ name: 'shelf-view', title: 'Books on the shelf', options: [['grid', 'Covers', icon('grid')], ['list', 'List', icon('list')], ['spine', 'Spines', SPINE_ICON]] });
 UI.addSetting({ name: 'book-size', title: 'Book size', help: 'Large covers and titles are easier to see from the back of the room.', options: [['normal', 'Normal', icon('book')], ['large', 'Large', icon('zoomIn')]] });
 paintView();
 
@@ -336,6 +340,7 @@ function bookCard(b, i = 0) {
         </div>
         <div class="book-badges">${badges(b)}</div>
       </div>
+      ${spineHTML(b, escapeHtml)}
     </a>
     <span class="btn secondary small list-open" aria-hidden="true">${page ? 'Continue' : 'Open'}</span>
     <button class="book-info" type="button" title="Details" aria-label="Details: ${escapeHtml(b.title)}">${icon('info')}</button>
@@ -346,6 +351,9 @@ function bookCard(b, i = 0) {
   card.querySelector('.list-open').addEventListener('click', () => card.querySelector('.book-link').click());
   card.querySelector('.book-link').addEventListener('click', (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    // Spines: a tap, click or Enter pulls the book out and opens its details drawer, which shows
+    // the cover and opens the book (its main button has the keyboard, so Enter twice opens it).
+    if (spineView()) { e.preventDefault(); showDetails(b); return; }
     card.classList.add('opening');
   });
   const cover = card.querySelector('.book-cover');
@@ -695,8 +703,16 @@ async function makeCover(el, b) {
 }
 
 searchEl.addEventListener('input', () => render(searchEl.value));
-// Covers lean gently toward the mouse (not on touch screens, in the list, or with Reduce motion)
-enableTilt(shelvesEl, { skip: () => shelvesEl.classList.contains('view-list') });
+// Covers lean gently toward the mouse (not on touch screens, in the list or spines, or with Reduce motion)
+enableTilt(shelvesEl, { skip: () => shelvesEl.classList.contains('view-list') || spineView() });
+// Spines slide out with a card showing the cover and the full title (mouse and keyboard)
+enableSpinePreview(shelvesEl, {
+  isOn: spineView,
+  bookOf,
+  coverOf: (b) => b.coverUrl || Store.covers.get(b.pdfUrl) || '',
+  extra: (b) => { const p = lastPage(b.id); return p ? 'Continue on page ' + p : ''; },
+  esc: escapeHtml,
+});
 
 try {
   const data = await api('/api/books');

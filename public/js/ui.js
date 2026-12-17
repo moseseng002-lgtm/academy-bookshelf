@@ -22,7 +22,7 @@
   });
 
   // ---------------------------------------------------------------- Preferences (this smartboard only)
-  const PREFS = { theme: ['light', 'dark', 'contrast'], 'book-size': ['normal', 'large'], 'shelf-view': ['grid', 'list'] };
+  const PREFS = { theme: ['light', 'dark', 'contrast'], 'book-size': ['normal', 'large'], 'shelf-view': ['grid', 'list', 'spine'] };
   // Season and background effect (seasons.js, loaded in <head>)
   if (window.Seasons) { PREFS.season = Seasons.MODES; PREFS['season-effects'] = Seasons.EFFECT_MODES; }
   function getPref(name) {

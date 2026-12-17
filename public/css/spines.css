@@ -1,0 +1,171 @@
+/* Spine view: books stand on the shelf as spines (see /js/spines.js).
+   Outside this view the spine is hidden, and nothing here changes the Covers or List views. */
+
+.book-spine { display: none; }
+
+.view-spine {
+  /* The tallest spine; each book is 86% to 100% of it (--spine-h) */
+  --spine-max: 230px;
+  --plank: 12px;
+  --plank-gap: 34px;
+  --plank-top: #c9b79a;
+  --plank-face: #a8916f;
+}
+:root[data-size="large"] .view-spine { --spine-max: 290px; }
+@media (min-width: 1800px) { .view-spine { --spine-max: 270px; } :root[data-size="large"] .view-spine { --spine-max: 340px; } }
+:root[data-theme="dark"] .view-spine { --plank-top: #4a4034; --plank-face: #352d24; }
+:root[data-theme="contrast"] .view-spine { --plank-top: #000; --plank-face: #000; }
+
+/* The row: spines side by side, standing on a plank under every line of books.
+   Every card is the same height (the tallest spine) and spines stand at its bottom, so the planks
+   can be drawn once, as a repeating background, and always line up. */
+.view-spine .shelf-row {
+  display: flex; flex-wrap: wrap; align-items: flex-end;
+  gap: calc(var(--plank) + var(--plank-gap)) 5px;
+  padding: 18px 14px 0;
+  background:
+    repeating-linear-gradient(to bottom,
+      transparent 0 calc(18px + var(--spine-max)),
+      var(--plank-top) calc(18px + var(--spine-max)) calc(18px + var(--spine-max) + 3px),
+      var(--plank-face) calc(18px + var(--spine-max) + 3px) calc(18px + var(--spine-max) + var(--plank)),
+      transparent calc(18px + var(--spine-max) + var(--plank)) calc(18px + var(--spine-max) + var(--plank) + var(--plank-gap)));
+  padding-bottom: var(--plank);
+  border-radius: 0;
+}
+.view-spine .book-card { height: var(--spine-max); width: auto; flex: none; display: flex; align-items: flex-end; position: relative; }
+.view-spine .book-link { display: flex; align-items: flex-end; height: 100%; padding: 0; border-radius: 4px; outline: none; }
+.view-spine .book-cover,
+.view-spine .book-meta,
+.view-spine .cover-glow,
+.view-spine .list-open,
+.view-spine .book-info,
+.view-spine .book-pin { display: none; }
+
+/* The spine itself */
+.view-spine .book-spine {
+  --spine-bg: hsl(var(--spine-hue) var(--spine-s, 42%) var(--spine-l));
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  position: relative; box-sizing: border-box;
+  width: var(--spine-w); height: calc(var(--spine-max) * var(--spine-h));
+  padding: 16px 0 12px;
+  border-radius: 3px 3px 2px 2px;
+  color: #fff;
+  background:
+    /* Rounded paper-board look: light on one edge, shade on the other */
+    linear-gradient(to right, rgba(0,0,0,.28), rgba(255,255,255,.10) 18%, rgba(255,255,255,.04) 45%, rgba(0,0,0,.08) 80%, rgba(0,0,0,.30)),
+    var(--spine-bg);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 1px 1px rgba(16,24,40,.12), 2px 0 3px -1px rgba(16,24,40,.18);
+  transform-origin: 50% 100%;
+  transition: transform var(--t-med) var(--ease-out), box-shadow var(--t-med) var(--ease-out), filter var(--t-fast) var(--ease);
+  will-change: transform;
+}
+/* A book.json "color" wins over the series colour, darkened a little so white titles stay readable. */
+.view-spine .book-spine.own-colour { --spine-bg: color-mix(in oklab, var(--spine-c) 72%, #0b0e16); }
+
+/* Thin gold bands at the top and bottom, three gentle styles */
+.view-spine .book-spine::before,
+.view-spine .book-spine::after { content: ""; position: absolute; left: 5px; right: 5px; height: 2px; background: rgba(255, 233, 186, .55); border-radius: 1px; }
+.view-spine .book-spine::before { top: 8px; }
+.view-spine .book-spine::after { bottom: 6px; }
+.view-spine .book-spine.band-1::before { box-shadow: 0 4px 0 rgba(255, 233, 186, .4); }
+.view-spine .book-spine.band-1::after { box-shadow: 0 -4px 0 rgba(255, 233, 186, .4); }
+.view-spine .book-spine.band-2::before,
+.view-spine .book-spine.band-2::after { height: 6px; background: rgba(0, 0, 0, .22); left: 0; right: 0; }
+
+/* The title runs down the spine (English reads top to bottom; Korean stands upright) */
+.view-spine .spine-title {
+  flex: 1 1 auto; min-height: 0; max-width: 100%;
+  writing-mode: vertical-rl; text-orientation: mixed;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 4px 0;
+  font-size: 14.5px; font-weight: 650; letter-spacing: .01em; line-height: 1.15;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .35);
+}
+:root[data-size="large"] .view-spine .spine-title { font-size: 17px; }
+.view-spine .spine-tag {
+  flex: none; margin-top: 8px; max-width: calc(100% - 8px); overflow: hidden;
+  padding: 2px 4px; border-radius: 3px;
+  font-size: 10.5px; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap;
+  background: rgba(255, 255, 255, .88); color: #1b2132;
+}
+
+/* Pinned to Today's lesson: a ribbon hanging from the top */
+.view-spine .book-card.pinned .book-spine { padding-top: 26px; }
+.view-spine .book-card.pinned .book-link::after {
+  content: ""; position: absolute; z-index: 2; left: 50%; bottom: calc(var(--spine-max) * var(--spine-h) - 22px);
+  width: 10px; height: 20px; margin-left: -5px;
+  background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+  pointer-events: none; transition: transform var(--t-med) var(--ease-out);
+}
+
+/* Pull-out: the spine slides up and leans out a little (mouse hover, keyboard focus, or a tap) */
+.view-spine .book-card.pulled .book-spine,
+.view-spine .book-link:focus-visible .book-spine {
+  transform: translateY(-14px) rotate(-2.5deg);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 10px 18px -6px rgba(16,24,40,.45), 0 0 0 3px var(--surface), 0 0 0 5px var(--accent);
+  filter: saturate(1.1) brightness(1.06);
+}
+.view-spine .book-card.pinned.pulled .book-link::after,
+.view-spine .book-card.pinned .book-link:focus-visible::after { transform: translateY(-14px) rotate(-2.5deg); }
+.view-spine .book-link:active .book-spine,
+.view-spine .book-card.opening .book-spine { transform: translateY(-20px) rotate(-3.5deg); }
+@media (hover: none) {
+  /* Smartboards: no sticky hover; a tap pulls the spine out briefly while the drawer opens */
+  .view-spine .book-link:active .book-spine { transform: translateY(-16px) rotate(-3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-spine .book-spine { transition: box-shadow var(--t-fast), filter var(--t-fast); }
+  .view-spine .book-card.pulled .book-spine,
+  .view-spine .book-link:focus-visible .book-spine,
+  .view-spine .book-link:active .book-spine,
+  .view-spine .book-card.opening .book-spine { transform: none; }
+  .view-spine .book-card.pinned.pulled .book-link::after,
+  .view-spine .book-card.pinned .book-link:focus-visible::after { transform: none; }
+}
+:root[data-theme="contrast"] .view-spine .book-spine { box-shadow: inset 0 0 0 2px #000; }
+:root[data-theme="contrast"] .view-spine .book-card.pulled .book-spine,
+:root[data-theme="contrast"] .view-spine .book-link:focus-visible .book-spine { box-shadow: inset 0 0 0 2px #000, 0 0 0 3px #fff, 0 0 0 7px #ffd400; }
+
+/* Spines ease in one after another, like the covers */
+.view-spine.animate-in .book-card { animation: spine-in var(--t-slow) var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 30) * 12ms); }
+@keyframes spine-in { from { opacity: 0; transform: translateY(14px); } }
+
+/* The floating card with the cover and the full title */
+.spine-preview {
+  position: fixed; z-index: 60; top: 0; left: 0;
+  display: flex; gap: 14px; align-items: flex-start;
+  width: max-content; max-width: min(360px, calc(100vw - 16px));
+  padding: 12px; border-radius: var(--r-lg);
+  background: var(--surface); color: var(--fg);
+  border: var(--border-w) solid var(--border);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  opacity: 0; scale: .96; translate: 0 6px;
+  transition: opacity var(--t-fast) var(--ease), scale var(--t-med) var(--ease-out), translate var(--t-med) var(--ease-out);
+}
+.spine-preview.on { opacity: 1; scale: 1; translate: 0 0; }
+.spine-preview.below { translate: 0 -6px; }
+.spine-preview.below.on { translate: 0 0; }
+.spine-preview[hidden] { display: none; }
+.sp-cover {
+  flex: none; width: 104px; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 3px 6px 6px 3px;
+  background: var(--sp-bg, hsl(20 42% 32%)); box-shadow: var(--cover-shadow);
+}
+.sp-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sp-placeholder { display: grid; place-items: center; height: 100%; padding: 8px; text-align: center; color: #fff; font-size: 13px; font-weight: 650; line-height: 1.25; }
+.sp-text { display: flex; flex-direction: column; gap: 4px; min-width: 150px; max-width: 220px; }
+.sp-text b { font-size: var(--fs-md); font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+.sp-sub { font-size: var(--fs-sm); color: var(--fg-2); }
+.sp-meta { font-size: var(--fs-xs); color: var(--fg-3); }
+.sp-meta:empty { display: none; }
+.sp-extra { align-self: flex-start; margin-top: 2px; padding: 2px 9px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; background: var(--accent-soft); color: var(--accent-soft-fg); }
+.sp-hint { margin-top: auto; padding-top: 6px; font-size: var(--fs-xs); color: var(--fg-3); }
+:root[data-size="large"] .sp-cover { width: 132px; }
+:root[data-size="large"] .sp-text b { font-size: 20px; }
+@media (prefers-reduced-motion: reduce) { .spine-preview, .spine-preview.on, .spine-preview.below { scale: 1; translate: 0 0; } }
+
+/* Phones and narrow windows: a little shorter */
+@media (max-width: 640px) {
+  .view-spine { --spine-max: 190px; }
+  .view-spine .shelf-row { padding-inline: 8px; gap: calc(var(--plank) + var(--plank-gap)) 4px; }
+}
