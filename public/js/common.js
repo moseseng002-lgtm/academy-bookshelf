@@ -549,8 +549,11 @@ function pageMenu(data) {
 // without a password. Teachers can make a new one (the old one stops working) or turn it off.
 async function studentLinkDialog() {
   const s = UI.sheet({ title: 'Student link', side: false, body: '<div class="empty loading-state" role="status">Loading...</div>' });
-  const draw = (code) => {
-    const url = code ? `${location.origin}/listen/${code}` : '';
+  const draw = (code, lan) => {
+    // Opened as "localhost" on the bookshelf computer itself: phones cannot open that, so use its network address.
+    const local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i.test(location.hostname);
+    const origin = local && lan && lan[0] ? `${location.protocol}//${lan[0]}${location.port ? ':' + location.port : ''}` : location.origin;
+    const url = code ? `${origin}/listen/${code}` : '';
     s.body.innerHTML = code
       ? `<p>Students open this link, or scan the code with a phone, to play the books' audio and videos. No password, and no books or answers.</p>
          <div class="student-qr" id="studentQr"></div>
@@ -560,13 +563,14 @@ async function studentLinkDialog() {
            <button class="btn secondary" data-act="new" type="button">Make a new link</button>
            <button class="btn secondary" data-act="off" type="button">Turn off</button>
          </div>
-         <p class="hint">Make a new link if it was shared outside the academy. The old link and QR code then stop working.</p>`
+         <p class="hint">Make a new link if it was shared outside the academy. The old link and QR code then stop working.</p>
+         ${local && !(lan && lan[0]) ? '<p class="error">This page was opened as “localhost”, which phones cannot open. Open the bookshelf at this computer’s network address instead.</p>' : ''}`
       : `<p>The student link is off. Turn it on to let students play the books' audio and videos with a link or QR code, without a password.</p>
          <div class="form-actions"><button class="btn" data-act="new" type="button">Turn on</button></div>`;
     if (code) showQr(s.body.querySelector('#studentQr'), url);
   };
   const act = async (method) => {
-    try { draw((await api('/api/listen-link', { method })).code); } catch (err) { s.body.insertAdjacentHTML('beforeend', `<p class="error">${escapeHtml(err.message)}</p>`); }
+    try { const r = await api('/api/listen-link', { method }); draw(r.code, r.lan); } catch (err) { s.body.insertAdjacentHTML('beforeend', `<p class="error">${escapeHtml(err.message)}</p>`); }
   };
   s.body.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');

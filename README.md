@@ -163,8 +163,11 @@ The PC must be switched on during classes, and the smartboards must be on the sa
    Save, close Notepad, and double-click **start-bookshelf.bat** again. A black window opens and says the bookshelf is running.
    Leave it open. Closing it stops the bookshelf.
 6. **Allow it through the firewall.** Windows asks whether to allow Node.js on networks. Tick **Private networks** and click **Allow**.
-7. **Find the PC's address.** Press the Windows key, type `cmd`, and press Enter. Type `ipconfig` and press Enter, then look
-   for **IPv4 Address** (for example `192.168.0.35`). On a smartboard, open `http://192.168.0.35:8080`.
+   Then open **Settings > Network & internet**, click the academy's network, and check it is set to **Private**. If it says
+   **Public**, the smartboards cannot reach the PC (see [If something does not work](#7-if-something-does-not-work)).
+7. **Find the PC's address.** The black window shows it, for example `http://192.168.0.35:8080`. Open that on a smartboard.
+   (You can also press the Windows key, type `cmd`, press Enter, type `ipconfig` and look for **IPv4 Address**.)
+   On the PC itself, `http://localhost:8080` also works, and its Student link still shows the address phones need.
 8. **Make it start every morning.** Press **Windows key + R**, type `shell:startup`, and press Enter. A folder opens. Right-click
    **start-bookshelf.bat**, choose **Show more options > Create shortcut**, and move the shortcut into that folder.
    Then, in **Settings > System > Power**, set the PC never to sleep while plugged in.
@@ -697,8 +700,29 @@ Your books, passwords and settings are kept. Drawings on smartboards are kept to
 
 ## 7. If something does not work
 
+### Before class: a 2-minute check
+
+1. **On the bookshelf computer:** the black window (or Container Manager) says **running**, and shows the address,
+   for example `http://192.168.0.35:8080`. If the address is different from yesterday, the computer needs a fixed IP address.
+2. **On the smartboard:** open that address. Log in, open a book, turn a page and press a play button.
+3. **Health check:** on any device, `http://192.168.0.35:8080/healthz` shows `{"ok":true}`. If this opens but the
+   bookshelf does not, the network is fine and the problem is in the browser (try a refresh).
+4. **Student link (if you use it):** Menu > Student link, scan the QR code with a phone **on the academy Wi-Fi** and play a track.
+5. **Second building:** open the same address there too. If it does not open, that building's network is separate
+   (see the table below).
+
+The bookshelf needs no internet during class. Its font, PDF reader and QR codes all come from the bookshelf computer,
+so a slow or blocked internet connection does not change anything. Only links to websites that teachers added to a book
+need the internet.
+
 | Problem | Try this |
 | --- | --- |
+| Opens on the bookshelf PC but not on smartboards | Windows has the academy network set as **Public**, or the firewall blocked Node.js. Set the network to **Private** (Settings > Network & internet). Or, in **Command Prompt (Admin)**, run `netsh advfirewall firewall add rule name="Academy Bookshelf" dir=in action=allow protocol=TCP localport=8080` |
+| Opens on some devices but not on phones or tablets | They are on a guest Wi-Fi, which usually cannot see other devices. Join the academy's main Wi-Fi. |
+| Works in one building but not the other | The buildings are on separate networks. Ask whoever looks after the network to let the second building reach the bookshelf computer on port 8080, or use [an online server](#option-d-an-online-server). |
+| The address stopped working one morning | The computer got a new IP address. Read the new one in the black window, and ask for a **fixed IP address** (DHCP reservation). |
+| "Port 8080 is already in use" in the black window | The bookshelf is already running in another window. Close the extra window, or change `PORT` in settings.json. |
+| The browser says "Not secure" | Normal inside the academy (`http://`). Never type `https://` for the NAS or PC address: that does not open. Only the online server uses https. |
 | The page does not open at all | Check the project says **Running** in Container Manager (or, on a PC, that the black window is open). Check the address and the `:8080` at the end. Make sure the smartboard is on the academy network, not a guest Wi-Fi. |
 | "Port already in use" when building the project | Something else on the NAS uses 8080. In docker-compose.yml change `"8080:3000"` to `"8090:3000"` and use `:8090` in the address. |
 | Container Manager cannot download the image ("denied" or "not found") | The image may not be public yet. On GitHub, open your profile, **Packages**, **academy-bookshelf**, **Package settings**, and set **Change visibility** to **Public**. |

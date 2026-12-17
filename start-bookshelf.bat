@@ -28,7 +28,7 @@ if not exist node_modules (
 
 echo.
 echo The bookshelf is starting. Leave this window open.
-echo Open it on a smartboard at  http://THIS-PC-ADDRESS:8080
+echo The address to open on the smartboards is shown below.
 echo.
 node server.js
 pause
