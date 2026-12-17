@@ -352,6 +352,7 @@ app.get('/api/books', requireLogin, async (req, res) => {
       color: b.color,
       pdfUrl: fileUrl(b.id, b.pdf, b.pdfVersion),
       coverUrl: b.cover ? fileUrl(b.id, b.cover, b.coverVersion) : null,
+      featured: b.featured,
       problem: b.problem,
     })),
   });
