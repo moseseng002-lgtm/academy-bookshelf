@@ -49,8 +49,8 @@
     const bar = row.querySelector('i');
     const state = row.querySelector('.prog-state');
     return {
-      progress(f) { bar.style.width = Math.round(f * 100) + '%'; state.textContent = Math.round(f * 100) + '%'; },
-      done(text) { bar.style.width = '100%'; row.classList.add('ok'); state.textContent = text || 'Done'; },
+      progress(f) { bar.style.transform = `scaleX(${f})`; state.textContent = Math.round(f * 100) + '%'; },
+      done(text) { bar.style.transform = 'scaleX(1)'; row.classList.add('ok'); state.textContent = text || 'Done'; },
       fail(text) { row.classList.add('bad'); state.textContent = text; },
     };
   }
