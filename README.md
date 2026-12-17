@@ -11,6 +11,8 @@ web browser. Nothing is put on the internet, unless you choose to run it on [an 
 - See all books on a bookshelf, grouped by course, with a search box (press `/` to jump to it), shelf filters, and covers or a list.
 - Pin the books for today's class to **Today's lesson** at the top of the page, and open them with the number keys `1` to `9`.
 - Tap the (i) on a book for its details: continue where you stopped, or start from the beginning.
+- The Spotlight at the top shows one book at a time, big: the books you opened last, Today's lesson, and books marked `featured`. Move between them with the arrows or dots. It only moves by itself while Play is on (Pause keeps it still), and the arrow button shrinks it to a thin bar.
+- Tap Flip in the corner of a cover (or press `F`) to turn the book over and read its back cover: the description, level and series, with Open book and Flip back.
 - Display (the sun button at the top): Light, Dark or High contrast, and bigger books for the back of the room. Kept on each smartboard.
 - Season (also under Display): a gentle Spring, Summer, Autumn, Winter or Holiday colour, or Auto by date, with an optional soft snow (or petals, or leaves) far behind the books. Kept on each smartboard.
 - Open a book as one page or two pages side by side, turn pages with the big arrows, swipe, or the keyboard.
@@ -511,7 +513,8 @@ The [sample book's book.json](sample-library/sample-book/book.json) is a good on
 | `subtitle` | A smaller line under the name, such as "Workbook". |
 | `shelf` | Books with the same shelf name sit together on the bookshelf. (`series` works too.) |
 | `level` | A small label under the book, such as "Level 2". |
-| `description` | A few sentences about the book, shown in its Details drawer. Search looks through it. |
+| `description` | A few sentences about the book (or notes for teachers), shown in its Details drawer, on its back cover (the Flip button) and in the Spotlight. Search looks through it. |
+| `featured` | `true` to show the book in the Spotlight at the top of the bookshelf, even before anyone has opened it. |
 | `tags` | Extra words for the search, such as `["phonics", "songs"]` or `"phonics, songs"`. |
 | `pdf` | The PDF's file name, if the folder has more than one PDF. |
 | `cover` | The cover picture's file name, if it is not called `cover.jpg`. |

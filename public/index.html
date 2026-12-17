@@ -8,10 +8,14 @@
   <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="modulepreload" href="/js/shelf.js">
   <link rel="modulepreload" href="/js/depth.js">
+  <link rel="modulepreload" href="/js/spotlight.js">
+  <link rel="modulepreload" href="/js/flipcard.js">
   <link rel="stylesheet" href="/css/app.css">
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/seasons.css">
   <link rel="stylesheet" href="/css/depth.css">
+  <link rel="stylesheet" href="/css/spotlight.css">
+  <link rel="stylesheet" href="/css/flipcard.css">
   <script>try{var d=document.documentElement;d.dataset.theme=localStorage.getItem('theme')||'light';d.dataset.size=localStorage.getItem('book-size')||'normal'}catch(e){}</script>
   <script src="/js/seasons.js"></script>
 </head>
@@ -26,10 +30,12 @@
        the books arrive keeps the shelf below from jumping down the page (layout shift). -->
   <div class="today-wrap" id="today-wrap"></div>
   <div class="recent-wrap" id="recent-wrap"></div>
-  <script>(function(){var n=0;try{n=Math.min(4,(JSON.parse(localStorage.getItem('recent-books'))||[]).length)}catch(e){}
-  var bar=function(w){return '<span class="sk" style="display:inline-block;vertical-align:top;width:'+w+';max-width:100%">&nbsp;</span>'},c='';
-  for(var i=0;i<n;i++)c+='<div class="recent-card'+(i?'':' featured')+'"><div class="recent-cover book-cover sk"></div><div class="recent-meta" style="flex:1"><div class="sk sk-line" style="width:60%"></div><div class="sk sk-line short"></div>'+(i?'':'<span class="btn small" style="visibility:hidden">&nbsp;</span>')+'</div></div>';
-  document.getElementById('recent-wrap').innerHTML='<section class="recent hero'+(n?'':' hero-empty')+'" aria-hidden="true"><div class="hero-text"><h2 class="hero-title">'+bar('11em')+'</h2>'+(n?'':'<p class="hero-sub">'+bar('18em')+'</p>')+'</div>'+(n?'<div class="recent-row" style="--others:'+Math.max(1,n-1)+'">'+c+'</div>':'')+'</section>'})()</script>
+  <!-- The Spotlight banner's placeholder: the banner's own height (or the thin bar's, when it was collapsed),
+       when it showed last time. Before any book has been opened, the "Pick a book to start" greeting instead. -->
+  <script>(function(){var n=0,p=0,s=null,c=0;try{n=(JSON.parse(localStorage.getItem('recent-books'))||[]).length;var q=JSON.parse(localStorage.getItem('pinned-books'));p=Array.isArray(q)?q.length:0;s=localStorage.getItem('spotlight-shown');c=localStorage.getItem('spotlight-collapsed')==='1'}catch(e){}
+  var w=document.getElementById('recent-wrap'),bar=function(x){return '<span class="sk" style="display:inline-block;vertical-align:top;width:'+x+';max-width:100%">&nbsp;</span>'};
+  if(s!==null?s==='1':(n||p)){w.innerHTML='<section class="spotlight sk-spot sk'+(c?' collapsed':'')+'" aria-hidden="true"></section>';return}
+  w.innerHTML='<section class="recent hero hero-empty" aria-hidden="true"><div class="hero-text"><h2 class="hero-title">'+bar('11em')+'</h2><p class="hero-sub">'+bar('18em')+'</p></div></section>'})()</script>
   <script>(function(){var n=0;try{var p=JSON.parse(localStorage.getItem('pinned-books'));n=Array.isArray(p)?Math.min(9,p.length):0}catch(e){}if(!n)return;
   var c='';for(var i=0;i<n;i++)c+='<li class="today-item"><div class="today-card"><span class="today-key sk"></span><span class="today-cover book-cover sk"></span><span class="today-meta" style="flex:1"><span class="sk sk-line" style="width:80%"></span><span class="sk sk-line short"></span></span></div></li>';
   document.getElementById('today-wrap').innerHTML='<section class="today" aria-hidden="true"><div class="today-head"><h2><span class="sk" style="display:inline-block;width:8em">&nbsp;</span></h2></div><ol class="today-row">'+c+'</ol></section>';

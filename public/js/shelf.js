@@ -1,5 +1,7 @@
 // The bookshelf page: shows every book, grouped by shelf.
 import { GLOW_HTML, wireCoverGlow, enableTilt } from '/js/depth.js';
+import { createSpotlight } from '/js/spotlight.js';
+import { addFlip, flip, flipAllBack } from '/js/flipcard.js';
 
 // PDF.js (about 540 KB) is only needed to draw page 1 for a book with no cover picture that isn't
 // remembered yet, so it is fetched the first time that happens instead of before the shelf can show.
@@ -60,7 +62,7 @@ toolbarEl.querySelector('.seg-toggle').addEventListener('click', (e) => {
   if (b && b.dataset.view !== UI.getPref('shelf-view')) UI.setPref('shelf-view', b.dataset.view);
 });
 document.addEventListener('ui-pref', (e) => {
-  if (e.detail.name === 'shelf-view') { paintView(); render(searchEl.value, true); }
+  if (e.detail.name === 'shelf-view') { flipAllBack(shelvesEl); paintView(); render(searchEl.value, true); }
 });
 UI.addSetting({ name: 'shelf-view', title: 'Books on the shelf', options: [['grid', 'Covers', icon('grid')], ['list', 'List', icon('list')]] });
 UI.addSetting({ name: 'book-size', title: 'Book size', help: 'Large covers and titles are easier to see from the back of the room.', options: [['normal', 'Normal', icon('book')], ['large', 'Large', icon('zoomIn')]] });
@@ -229,11 +231,34 @@ function recentList() {
 function recentBooks() {
   return recentList().map((r) => ({ ...r, book: books.find((b) => b.id === r.id) })).filter((r) => r.book).slice(0, 4);
 }
-// The top of the page: a short greeting, then the books opened last on this smartboard.
+// The Spotlight banner (spotlight.js): the books opened last on this smartboard ("Continue"), then
+// Today's lesson, then books marked "featured": true in their book.json. At most 8, each book once.
+const spotlight = createSpotlight(recentEl, {
+  decorateCover: (cover, b, failed) => (failed ? makeCover(cover, b) : watchForCover(cover, b)),
+  onDetails: (b) => showDetails(b),
+});
+function spotlightSlides() {
+  const seen = new Set();
+  const out = [];
+  const add = (book, s) => {
+    if (!book || seen.has(book.id) || out.length >= 8) return;
+    seen.add(book.id);
+    out.push({ book, ...s });
+  };
+  for (const r of recentBooks()) {
+    add(r.book, { kind: 'recent', href: readerUrl(r.book), kicker: `Continue · Page ${r.page} · ${timeAgo(r.t)}`, action: `Continue on page ${r.page}` });
+  }
+  pinnedBooks().forEach((b, i) => add(b, { kind: 'pinned', href: readerUrl(b), kicker: `Today's lesson · key ${i + 1}`, action: 'Open book' }));
+  for (const b of books) if (b.featured) add(b, { kind: 'featured', href: readerUrl(b), kicker: 'Featured', action: 'Open book' });
+  return out;
+}
+
+// The top of the page: the Spotlight banner, or (before any book is opened) a short greeting.
 function renderRecent() {
+  const teacher = typeof teacherProfile !== 'undefined' && teacherProfile ? teacherProfile : null;
+  if (spotlight.render(spotlightSlides(), { greeting: teacher && teacher.name ? 'Hello, ' + teacher.name : '' })) return;
   recentEl.innerHTML = '';
   const recent = recentBooks();
-  const teacher = typeof teacherProfile !== 'undefined' && teacherProfile ? teacherProfile : null;
   const section = document.createElement('section');
   section.className = 'recent hero' + (recent.length ? '' : ' hero-empty');
   section.innerHTML = `
@@ -351,6 +376,8 @@ function bookCard(b, i = 0) {
   const cover = card.querySelector('.book-cover');
   wireCoverGlow(cover, { title: b.title, onFail: () => makeCover(cover, b) });
   if (!b.coverUrl) watchForCover(cover, b);
+  // The Flip badge and the back cover (flipcard.js)
+  addFlip(card, b, { href: readerUrl(b), action: page ? 'Continue' : 'Open book', badgesHtml: badges(b, true) });
   return card;
 }
 
@@ -468,6 +495,7 @@ function paintPins() {
   const cards = new Set([...cardCache.values(), ...shelvesEl.querySelectorAll('.book-card[data-book]')]);
   cards.forEach((c) => paintPinButton(c, pins.includes(c.dataset.book)));
   renderToday();
+  renderRecent();
 }
 // Another tab or smartboard window changed the pins.
 addEventListener('storage', (e) => { if (e.key === PIN_KEY && books.length) paintPins(); });
@@ -604,6 +632,10 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'p') { e.preventDefault(); togglePin(b); }
   else if (k === 'i') { e.preventDefault(); showDetails(b); }
+  else if (k === 'f') {
+    const card = onBook.closest('.book-card');
+    if (card && !shelvesEl.classList.contains('view-list')) { e.preventDefault(); flip(card, true, { focus: true }); }
+  }
 });
 
 // Escape with nothing else open, and the keyboard not in a box: show every book again (with Undo).
@@ -611,7 +643,7 @@ document.addEventListener('keydown', (e) => {
 // those close first, one layer per press, as before.
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || layerOpen() || typing(e.target)) return;
-  if (e.target.closest && e.target.closest('.ui-toast, .ct-panel')) return;
+  if (e.target.closest && e.target.closest('.ui-toast, .ct-panel, .flip-back')) return;
   if (!isNarrowed()) return;
   e.preventDefault();
   resetAll();
@@ -637,6 +669,7 @@ UI.addShortcuts('Bookshelf', [
   [['←', '↑', '→', '↓'], 'Move between books'],
   [['P'], 'Pin or unpin the selected book'],
   [['I'], 'Details of the selected book'],
+  [['F'], 'Flip the selected book to see its back cover'],
   [['Esc'], 'Close the top drawer or menu, then clear the search, then show all books'],
 ]);
 
@@ -696,7 +729,7 @@ async function makeCover(el, b) {
 
 searchEl.addEventListener('input', () => render(searchEl.value));
 // Covers lean gently toward the mouse (not on touch screens, in the list, or with Reduce motion)
-enableTilt(shelvesEl, { skip: () => shelvesEl.classList.contains('view-list') });
+enableTilt(shelvesEl, { skip: (e) => shelvesEl.classList.contains('view-list') || Boolean(e && e.target.closest && e.target.closest('.book-card.flipped, .book-card.flipping')) });
 
 try {
   const data = await api('/api/books');

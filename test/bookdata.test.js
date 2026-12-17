@@ -25,6 +25,7 @@ test('book.json settings: missing or wrong-kind values get safe defaults', () =>
   assert.strictEqual(c.order, 1000);
   assert.strictEqual(c.startPage, 1);
   assert.deepStrictEqual(c.hotspots, []);
+  assert.strictEqual(c.featured, false);
 
   const d = B.normalizeBookConfig({
     title: '   ', subtitle: 12, series: '  Oxford   Discover ', level: 2, tags: 'phonics, Phonics ,, songs',
@@ -49,6 +50,11 @@ test('book.json settings: missing or wrong-kind values get safe defaults', () =>
   assert.strictEqual(d.problem, null);
   assert.strictEqual(B.normalizeBookConfig({ shelf: 'A', series: 'B' }).shelf, 'A');
   assert.strictEqual(B.normalizeBookConfig({ pdf: 'files/book.pdf' }).pdf, 'files/book.pdf');
+  // "featured" puts a book in the Spotlight banner; only a real true counts.
+  assert.strictEqual(B.normalizeBookConfig({ featured: true }).featured, true);
+  for (const v of ['true', 1, 'yes', null]) assert.strictEqual(B.normalizeBookConfig({ featured: v }).featured, false, String(v));
+  assert.strictEqual(B.normalizeBook({ id: 'a', featured: true }).featured, true);
+  assert.strictEqual(B.normalizeBook({ id: 'a', featured: 'yes' }).featured, false);
 });
 
 test('colours: only values that are safe inside style=""', () => {
