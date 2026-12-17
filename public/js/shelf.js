@@ -42,8 +42,12 @@ const resetBtn = toolbarEl.querySelector('.reset-all');
 if (!toolbarEl.isConnected) shelvesEl.parentNode.insertBefore(toolbarEl, shelvesEl);
 // The greeting and recent books. index.html draws a placeholder in it while the books load.
 const recentEl = document.getElementById('recent-wrap') || document.createElement('div');
-recentEl.className = 'recent-wrap';
+recentEl.classList.add('recent-wrap');
 if (!recentEl.isConnected) shelvesEl.parentNode.insertBefore(recentEl, toolbarEl);
+// "Today's lesson": the books the teacher pinned, at the very top, with number keys 1-9 to open them.
+// index.html draws a placeholder of the same size when books are pinned, so nothing jumps.
+const todayEl = document.getElementById('today-wrap') || Object.assign(document.createElement('div'), { className: 'today-wrap hidden' });
+if (!todayEl.isConnected) shelvesEl.parentNode.insertBefore(todayEl, recentEl);
 
 // Covers or list, and the book size, are kept on this smartboard (Display settings).
 function paintView() {
@@ -174,6 +178,7 @@ function render(filter, animate) {
       UI.notify('Search cleared', { undo: () => applyFilters({ q: was, tab: shelfTab }) });
     });
     recentEl.classList.add('hidden');
+    todayEl.classList.add('searching');
     return;
   }
   const groups = new Map();
@@ -183,6 +188,7 @@ function render(filter, animate) {
   }
   shelvesEl.innerHTML = '';
   recentEl.classList.toggle('hidden', Boolean(q));
+  todayEl.classList.toggle('searching', Boolean(q));
   let i = 0;
   for (const [name, list] of groups) {
     const section = document.createElement('section');
@@ -242,6 +248,7 @@ function renderRecent() {
   recent.forEach((r, i) => {
     const a = document.createElement('a');
     a.className = 'recent-card' + (i === 0 ? ' featured' : '');
+    a.dataset.book = r.id;
     a.href = '/reader?book=' + encodeURIComponent(r.id);
     a.innerHTML = `
       <div class="cover-stage${i === 0 ? ' glow' : ''}" style="${r.book.color ? `--c:${escapeHtml(r.book.color)}` : ''}">
@@ -311,7 +318,8 @@ const EAGER_COVERS = 6;
 // and an (i) button for the book's details.
 function bookCard(b, i = 0) {
   const card = document.createElement('article');
-  card.className = 'book-card';
+  card.className = 'book-card' + (isPinned(b.id) ? ' pinned' : '');
+  card.dataset.book = b.id;
   card.style.setProperty('--i', i);
   const page = lastPage(b.id);
   card.innerHTML = `
@@ -330,8 +338,11 @@ function bookCard(b, i = 0) {
       </div>
     </a>
     <span class="btn secondary small list-open" aria-hidden="true">${page ? 'Continue' : 'Open'}</span>
-    <button class="book-info" type="button" title="Details" aria-label="Details: ${escapeHtml(b.title)}">${icon('info')}</button>`;
+    <button class="book-info" type="button" title="Details" aria-label="Details: ${escapeHtml(b.title)}">${icon('info')}</button>
+    <button class="book-pin" type="button" title="Pin to Today's lesson" aria-label="Pin to Today's lesson: ${escapeHtml(b.title)}" aria-pressed="false">${icon('pin')}</button>`;
   card.querySelector('.book-info').addEventListener('click', (e) => { e.preventDefault(); showDetails(b); });
+  card.querySelector('.book-pin').addEventListener('click', (e) => { e.preventDefault(); togglePin(b); });
+  paintPinButton(card, isPinned(b.id));
   card.querySelector('.list-open').addEventListener('click', () => card.querySelector('.book-link').click());
   card.querySelector('.book-link').addEventListener('click', (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
@@ -379,15 +390,255 @@ function showDetails(b) {
     </dl>
     ${b.description ? `<p class="detail-desc">${escapeHtml(b.description)}</p>` : ''}
     ${b.problem ? `<div class="callout">${escapeHtml(b.problem)}</div>` : ''}`;
-  const foot = visit
-    ? `<a class="btn" href="${readerUrl(b, visit.page)}"><span class="ic-fill">${icon('play')}</span><span>${escapeHtml('Continue on page ' + visit.page)}</span></a>
+  const foot = (visit
+    ? `<a class="btn big" href="${readerUrl(b, visit.page)}"><span class="ic-fill">${icon('play')}</span><span>${escapeHtml('Continue on page ' + visit.page)}</span></a>
        <a class="btn secondary" href="${readerUrl(b, 1)}">Start from the beginning</a>`
-    : `<a class="btn" href="${readerUrl(b)}">${icon('book')}<span>Open book</span></a>`;
+    : `<a class="btn big" href="${readerUrl(b)}">${icon('book')}<span>Open book</span></a>`)
+    + `<button class="btn secondary detail-pin" type="button" aria-pressed="false"></button>`;
   const s = UI.sheet({ title: 'Book details', body, foot });
+  s.el.classList.add('book-detail');
+  // The keyboard starts on the main button, so Enter opens the book straight away.
+  setTimeout(() => { const go = s.el.querySelector('.btn.big'); if (go && s.el.contains(document.activeElement)) go.focus({ preventScroll: true }); }, 80);
+  const pinBtn = s.el.querySelector('.detail-pin');
+  const paintDetailPin = () => {
+    const on = isPinned(b.id);
+    pinBtn.setAttribute('aria-pressed', String(on));
+    pinBtn.innerHTML = `${icon('pin')}<span>${on ? 'Unpin from Today\'s lesson' : 'Pin to Today\'s lesson'}</span>`;
+  };
+  paintDetailPin();
+  pinBtn.addEventListener('click', () => { togglePin(b); paintDetailPin(); });
+  // Quick launch: the details drawer opens with the keyboard on its first button, so Enter opens the book.
+  s.el.querySelectorAll('.sheet-foot a.btn').forEach((a) => a.addEventListener('click', () => s.el.classList.add('launching')));
   const cover = s.body.querySelector('.book-cover');
   wireCoverGlow(cover, { title: b.title, onFail: () => makeCover(cover, b) });
   if (!b.coverUrl) makeCover(cover, b);
 }
+
+// ---------------------------------------------------------------- Today's lesson (pinned books)
+// The teacher pins the books for today's class, and they stay at the top of the page, numbered 1-9,
+// so nobody hunts through the whole catalog mid-class. Kept in "pinned-books" (a list of book ids),
+// which follows a teacher with a profile to any smartboard. Books that are gone are simply skipped.
+const PIN_KEY = 'pinned-books';
+const MAX_PINS = 9;
+function readPins() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PIN_KEY));
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : [];
+  } catch { return []; }
+}
+function writePins(list) {
+  try {
+    if (list.length) localStorage.setItem(PIN_KEY, JSON.stringify(list));
+    else localStorage.removeItem(PIN_KEY);
+  } catch {}
+  paintPins();
+}
+const isPinned = (id) => readPins().includes(id);
+const pinnedBooks = () => readPins().map((id) => books.find((b) => b.id === id)).filter(Boolean);
+function togglePin(b) {
+  const before = readPins();
+  if (before.includes(b.id)) {
+    writePins(before.filter((id) => id !== b.id));
+    UI.notify(`Unpinned ${b.title}`, { undo: () => writePins(before) });
+    return;
+  }
+  // Only books that still exist count toward the limit.
+  if (pinnedBooks().length >= MAX_PINS) {
+    UI.notify(`Today's lesson holds ${MAX_PINS} books. Unpin one first.`);
+    return;
+  }
+  writePins([...before.filter((id) => books.some((x) => x.id === id)), b.id]);
+  UI.notify(`Pinned to Today's lesson (key ${pinnedBooks().length})`, { undo: () => writePins(before) });
+}
+function paintPinButton(card, on) {
+  card.classList.toggle('pinned', on);
+  const btn = card.querySelector('.book-pin');
+  if (!btn) return;
+  const title = (books.find((b) => b.id === card.dataset.book) || {}).title || '';
+  const label = on ? 'Unpin from Today\'s lesson' : 'Pin to Today\'s lesson';
+  btn.setAttribute('aria-pressed', String(on));
+  btn.title = label;
+  btn.setAttribute('aria-label', `${label}: ${title}`);
+}
+// Pins changed: redraw the row and mark the cards on the shelf (cards may be kept between searches,
+// so they are updated in place rather than drawn again).
+function paintPins() {
+  const pins = readPins();
+  // Every card made so far, including ones kept aside by a search, so they are right when shown again.
+  const cards = new Set([...cardCache.values(), ...shelvesEl.querySelectorAll('.book-card[data-book]')]);
+  cards.forEach((c) => paintPinButton(c, pins.includes(c.dataset.book)));
+  renderToday();
+}
+// Another tab or smartboard window changed the pins.
+addEventListener('storage', (e) => { if (e.key === PIN_KEY && books.length) paintPins(); });
+
+function renderToday() {
+  const list = pinnedBooks();
+  const hadFocus = todayEl.contains(document.activeElement) ? document.activeElement : null;
+  const focusIndex = hadFocus ? [...todayEl.querySelectorAll('.today-card, .today-unpin, [data-clear-pins]')].indexOf(hadFocus) : -1;
+  todayEl.classList.toggle('hidden', !list.length);
+  recentEl.classList.toggle('after-today', list.length > 0);
+  if (!list.length) {
+    todayEl.innerHTML = '';
+    if (hadFocus) countEl.focus({ preventScroll: true });
+    return;
+  }
+  todayEl.innerHTML = `
+    <section class="today" aria-labelledby="today-title">
+      <div class="today-head">
+        <h2 id="today-title">${icon('pin')}<span>Today's lesson</span> <span class="count">${list.length}</span></h2>
+        <span class="today-hint" aria-hidden="true"><kbd>1</kbd>${list.length > 1 ? `–<kbd>${list.length}</kbd>` : ''} <span>to open</span></span>
+        <button class="btn ghost small" type="button" data-clear-pins>${icon('close')}<span>Clear</span></button>
+      </div>
+      <ol class="today-row"></ol>
+    </section>`;
+  const row = todayEl.querySelector('.today-row');
+  list.forEach((b, i) => {
+    const li = document.createElement('li');
+    li.className = 'today-item';
+    li.dataset.book = b.id;
+    const page = lastPage(b.id);
+    li.innerHTML = `
+      <a class="today-card" href="${readerUrl(b)}" aria-keyshortcuts="${i + 1}">
+        <span class="today-key" aria-hidden="true">${i + 1}</span>
+        <span class="cover-stage" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
+          <span class="today-cover book-cover">
+            ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="">` : `<span class="placeholder">${escapeHtml(b.title)}</span>`}
+          </span>
+        </span>
+        <span class="today-meta">
+          <b>${escapeHtml(b.title)}</b>
+          <small>${page ? escapeHtml('Page ' + page) : escapeHtml(b.subtitle || b.level || b.shelf || '')}</small>
+        </span>
+      </a>
+      <button class="today-unpin" type="button" title="Unpin" aria-label="Unpin: ${escapeHtml(b.title)}">${icon('close')}</button>`;
+    const cover = li.querySelector('.today-cover');
+    wireCoverGlow(cover, { title: b.title, onFail: () => makeCover(cover, b) });
+    if (!b.coverUrl) watchForCover(cover, b);
+    li.querySelector('.today-card').addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      li.classList.add('opening');
+    });
+    li.querySelector('.today-unpin').addEventListener('click', () => togglePin(b));
+    row.appendChild(li);
+  });
+  todayEl.querySelector('[data-clear-pins]').addEventListener('click', () => {
+    const before = readPins();
+    writePins([]);
+    UI.notify('Today\'s lesson cleared', { undo: () => writePins(before) });
+  });
+  // Keep the keyboard where it was (the next pin, after one is unpinned).
+  if (hadFocus && !document.contains(hadFocus)) {
+    const items = [...todayEl.querySelectorAll('.today-card, .today-unpin, [data-clear-pins]')];
+    (items[Math.min(Math.max(focusIndex, 0), items.length - 1)] || countEl).focus({ preventScroll: true });
+  }
+}
+
+// Open a book the same way a click would (with the "opening" look), so the reader starts loading at once.
+function launch(link) {
+  if (!link) return;
+  const item = link.closest('.book-card, .today-item');
+  if (item) item.classList.add('opening');
+  location.href = link.href;
+}
+
+// ---------------------------------------------------------------- Keyboard
+// Never while typing in a box, inside a drawer, or with Ctrl / Cmd / Alt held (those belong to the browser).
+const typing = (t) => Boolean(t && t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'));
+const layerOpen = () => UI.sheetOpen() || Boolean(document.querySelector('.menu:not(.hidden)'));
+// Everything the arrow keys move between, top to bottom, left to right.
+const navItems = () => [...document.querySelectorAll('.today-card, .recent-card, #shelves .book-link')].filter((x) => x.offsetParent !== null);
+function moveFocus(from, key) {
+  const items = navItems();
+  const at = items.indexOf(from);
+  if (at < 0) return false;
+  let next = null;
+  if (key === 'ArrowRight') next = items[at + 1];
+  else if (key === 'ArrowLeft') next = items[at - 1];
+  else if (key === 'Home') next = items[0];
+  else if (key === 'End') next = items[items.length - 1];
+  else {
+    // Up / Down: the nearest item in the row above or below, closest to the same column.
+    const r = from.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const down = key === 'ArrowDown';
+    let best = null;
+    for (const el of items) {
+      if (el === from) continue;
+      const q = el.getBoundingClientRect();
+      const dy = down ? q.top - r.top : r.top - q.top;
+      if (dy < 8) continue;
+      const score = dy * 4 + Math.abs(q.left + q.width / 2 - cx);
+      if (!best || score < best.score) best = { el, score, dy };
+    }
+    next = best && best.el;
+  }
+  if (!next) return false;
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  return true;
+}
+const bookOf = (el) => {
+  const holder = el && el.closest && el.closest('[data-book]');
+  return holder ? books.find((b) => b.id === holder.dataset.book) : null;
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !books.length) return;
+  const t = e.target;
+  if (typing(t) || layerOpen() || (t.closest && t.closest('.ui-toast, .ct-panel'))) return;
+  // 1-9: open that book from Today's lesson
+  if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
+    const link = todayEl.querySelectorAll('.today-card')[Number(e.key) - 1];
+    if (link) { e.preventDefault(); launch(link); }
+    return;
+  }
+  const onBook = t.closest && t.closest('.today-card, .recent-card, .book-link');
+  if (!onBook) return;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+    if (moveFocus(onBook, e.key)) e.preventDefault();
+    return;
+  }
+  const b = bookOf(onBook);
+  if (!b) return;
+  const k = e.key.toLowerCase();
+  if (k === 'p') { e.preventDefault(); togglePin(b); }
+  else if (k === 'i') { e.preventDefault(); showDetails(b); }
+});
+
+// Escape with nothing else open, and the keyboard not in a box: show every book again (with Undo).
+// Runs before the page's other Escape handlers, so it steps aside whenever a drawer or menu is open:
+// those close first, one layer per press, as before.
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || layerOpen() || typing(e.target)) return;
+  if (e.target.closest && e.target.closest('.ui-toast, .ct-panel')) return;
+  if (!isNarrowed()) return;
+  e.preventDefault();
+  resetAll();
+  countEl.focus({ preventScroll: true });
+}, true);
+
+// In the search box: Enter opens the first book found, and Down arrow moves to the results.
+searchEl.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.key === 'Enter' && searchEl.value.trim()) {
+    const first = shelvesEl.querySelector('.book-link');
+    if (first) { e.preventDefault(); launch(first); }
+  } else if (e.key === 'ArrowDown') {
+    const first = (searchEl.value.trim() ? shelvesEl : document).querySelector(searchEl.value.trim() ? '.book-link' : '.today-card, .recent-card, #shelves .book-link');
+    if (first) { e.preventDefault(); first.focus(); first.scrollIntoView({ block: 'nearest' }); }
+  }
+});
+
+UI.addShortcuts('Bookshelf', [
+  [['1', '…', '9'], 'Open a book from Today\'s lesson'],
+  [['Enter'], 'In the search box: open the first book found'],
+  [['↓'], 'In the search box: move to the books'],
+  [['←', '↑', '→', '↓'], 'Move between books'],
+  [['P'], 'Pin or unpin the selected book'],
+  [['I'], 'Details of the selected book'],
+  [['Esc'], 'Close the top drawer or menu, then clear the search, then show all books'],
+]);
 
 // No cover picture? Draw page 1 of the PDF instead, when the card scrolls into view.
 // The picture is remembered by the browser so it is only drawn once.
@@ -456,10 +707,13 @@ try {
   buildShelfMenu(canManage);
   sectionNav('books', data.role);
   renderTabs();
+  renderToday();
   renderRecent();
   render('', true);
 } catch (err) {
   recentEl.innerHTML = '';
+  todayEl.innerHTML = '';
+  todayEl.classList.add('hidden');
   buildShelfMenu(false);
   toolbarEl.classList.add('hidden');
   showLoadError(shelvesEl, err);

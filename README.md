@@ -9,6 +9,7 @@ web browser. Nothing is put on the internet, unless you choose to run it on [an 
 **What you can do with it**
 
 - See all books on a bookshelf, grouped by course, with a search box (press `/` to jump to it), shelf filters, and covers or a list.
+- Pin the books for today's class to **Today's lesson** at the top of the page, and open them with the number keys `1` to `9`.
 - Tap the (i) on a book for its details: continue where you stopped, or start from the beginning.
 - Display (the sun button at the top): Light, Dark or High contrast, and bigger books for the back of the room. Kept on each smartboard.
 - Open a book as one page or two pages side by side, turn pages with the big arrows, swipe, or the keyboard.
@@ -395,6 +396,25 @@ These files are kept in the `_resources` folder inside the library (`videos`, `a
 
 Keyboard (if the smartboard has one): left and right arrows turn pages, `+` and `-` zoom, `0` fits, `f` is full screen,
 `Esc` closes the spotlight or cover.
+
+**Today's lesson.** Tap the pin in the top left of a cover (or **Pin to Today's lesson** in a book's details) and the book
+goes to the **Today's lesson** row at the very top of the Books page, numbered in the order you pinned them (up to 9).
+Tap a book there to open it, the X to unpin it, or **Clear** to empty the row (each with Undo). The row follows a
+teacher with a profile to every smartboard.
+
+Keyboard on the Books page (shortcuts never fire while you type in a box; press `?` to see them all on screen):
+
+| Key | What it does |
+| --- | --- |
+| `/` or `Ctrl`+`K` (`⌘`+`K` on a Mac) | Jump to the search box. `Ctrl`+`K` also works while you are typing in another box. |
+| `Enter` in the search box | Open the first book found. |
+| `↓` in the search box | Move to the books. |
+| `1` to `9` | Open that book from Today's lesson. |
+| Arrow keys, `Home`, `End` | Move between books (Today's lesson, Continue, then the shelves). `Enter` opens the book. |
+| `P` | Pin or unpin the selected book. |
+| `I` | Show the selected book's details. `Enter` there opens the book. |
+| `Esc` | Closes only the top thing each time: a drawer, else a menu, else clears the search, else shows all books again (with Undo). |
+| `?` | Show the keyboard shortcuts. Also under **Display > Keyboard shortcuts**. |
 
 ---
 
