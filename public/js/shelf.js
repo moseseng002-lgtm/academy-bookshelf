@@ -96,6 +96,7 @@ function setTab(name) {
 tabsEl.addEventListener('click', (e) => {
   const b = e.target.closest('.shelf-tab');
   if (!b) return;
+  if (b.dataset.shelf !== shelfTab && window.Sounds) Sounds.play('tap');
   setTab(b.dataset.shelf);
   render(searchEl.value, true);
 });

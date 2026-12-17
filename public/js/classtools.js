@@ -214,6 +214,7 @@
           pick.textContent = choice;
           pick.classList.remove('spinning');
           if (noRepeat) picked.push(choice);
+          if (window.Sounds) Sounds.play('pick'); // only when sounds are turned on (sounds.js)
           renderClasses();
         }
       }, 70);
