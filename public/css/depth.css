@@ -1,0 +1,92 @@
+/* ================================================================
+   Depth for book covers: ambient glow, pointer tilt, light sheen.
+   Load after theme.css. Works with /js/depth.js.
+
+   Kept light for smartboards:
+   - Shelf cards only glow while hovered or keyboard-focused. At rest the glow is
+     visibility:hidden, so the browser does not paint the blur at all.
+   - The always-on glow is limited to two covers: the book in the details drawer and the
+     latest book at the top of the page.
+   - Only transform and opacity change, so hovering never moves anything else (no layout shift).
+   ================================================================ */
+
+:root {
+  --glow-blur: 40px;          /* 32px to 48px reads well; less is cheaper on older boards */
+  --glow-strength: .5;        /* opacity of the glow while it shows */
+  --tilt-perspective: 900px;
+}
+:root[data-theme="dark"] { --glow-strength: .7; }
+
+/* ---------------------------------------------------------------- Ambient glow layer */
+/* A blurred copy of the cover (or the book's colour when there is no picture yet) sitting behind it.
+   --glow-img is set by depth.js only after the picture has loaded. */
+.cover-glow {
+  position: absolute; z-index: -1; top: 0; left: 0; width: 100%; aspect-ratio: 3 / 4;
+  border-radius: var(--r-md, 10px); pointer-events: none;
+  background: var(--glow-img, none) center / cover no-repeat, var(--c, #2b3b5e);
+  filter: blur(var(--glow-blur)) saturate(1.35);
+  opacity: 0; visibility: hidden; transform: translateY(6%) scale(.86);
+  transition: opacity var(--t-slow, .4s) var(--ease, ease), transform var(--t-slow, .4s) var(--ease-out, ease-out), visibility 0s linear var(--t-slow, .4s);
+}
+.cover-stage.glow > .cover-glow {
+  opacity: var(--glow-strength); visibility: visible; transform: translateY(8%) scale(1.02);
+  transition-delay: 0s;
+}
+
+/* Shelf cards: the glow sits under the cover (the first thing in the link), behind the artwork,
+   and never under the title, so text stays crisp. */
+.book-link { position: relative; isolation: isolate; }
+.view-list .cover-glow { display: none; }
+@media (hover: hover) {
+  .shelf-wrap:not(.view-list) .book-card:hover .cover-glow,
+  .shelf-wrap:not(.view-list) .book-link:focus-visible .cover-glow {
+    opacity: var(--glow-strength); visibility: visible; transform: translateY(8%) scale(1.02); transition-delay: 0s;
+  }
+}
+
+/* Details drawer and the latest book on top: the cover sits on a "stage" that holds its glow.
+   The stage takes exactly the cover's size, so the layout is the same as before. */
+.cover-stage { position: relative; isolation: isolate; display: flex; flex: none; }
+.cover-stage > .cover-glow { width: auto; inset: 0; aspect-ratio: auto; }
+.detail-top .cover-stage { align-self: flex-start; }
+/* The drawer scrolls, which clips; keep the glow a little tighter there. */
+.sheet .cover-stage > .cover-glow { --glow-blur: 32px; }
+
+/* High contrast: no glow, no sheen, no tilt. Plain, solid outlines only. */
+:root[data-theme="contrast"] .cover-glow { display: none; }
+
+/* ---------------------------------------------------------------- Spine and framing */
+/* theme.css already draws the spine crease and an inner highlight edge. Add a crisp
+   1px frame and a faint top-edge light so covers read as objects, not flat pictures. */
+.book-cover { outline: 1px solid rgba(16, 24, 40, .06); outline-offset: -1px; }
+:root[data-theme="dark"] .book-cover { outline-color: rgba(255, 255, 255, .06); }
+:root[data-theme="contrast"] .book-cover { outline: 0; }
+/* Keyboard focus ring from theme.css wins over the hairline frame. */
+.book-link:focus-visible .book-cover { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* ---------------------------------------------------------------- Pointer tilt and sheen */
+/* Only for a mouse or pen, only in the covers view, and only without "Reduce motion".
+   depth.js sets --tilt-x / --tilt-y / --sheen-x / --sheen-y on the card under the mouse. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .shelf-wrap:not(.view-list) .book-card:hover .book-cover,
+  .shelf-wrap:not(.view-list) .book-link:focus-visible .book-cover {
+    transform: perspective(var(--tilt-perspective)) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-6px) scale(1.015);
+  }
+  /* Follow the mouse quickly, but settle back slowly when it leaves */
+  .shelf-wrap:not(.view-list) .book-card.tilting .book-cover { transition: transform 90ms linear, box-shadow var(--t-med) var(--ease-out); }
+  .shelf-wrap:not(.view-list) .book-card.opening .book-cover { transform: perspective(var(--tilt-perspective)) scale(1.04); }
+  /* A soft light that sits where the mouse is, over the artwork but under the Open button */
+  .shelf-wrap:not(.view-list) .book-card.tilting .book-cover::after {
+    background:
+      radial-gradient(circle at var(--sheen-x, 30%) var(--sheen-y, 0%), rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 55%),
+      linear-gradient(135deg, rgba(255, 255, 255, .10) 0, rgba(255, 255, 255, 0) 40%);
+  }
+  :root[data-theme="contrast"] .shelf-wrap .book-card.tilting .book-cover { transform: translateY(-6px); }
+  :root[data-theme="contrast"] .shelf-wrap .book-card.tilting .book-cover::after { background: none; }
+}
+
+/* ---------------------------------------------------------------- Reduce motion */
+/* No tilt, no growing glow: the glow simply fades in place. */
+@media (prefers-reduced-motion: reduce) {
+  .cover-glow, .cover-stage.glow > .cover-glow { transform: translateY(8%) scale(1.02); }
+}
