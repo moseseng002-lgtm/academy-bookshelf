@@ -10,6 +10,11 @@
     // Display settings, book details and the shelf toolbar
     'Display': '화면', 'Theme': '테마', 'Light': '밝게', 'Dark': '어둡게', 'High contrast': '고대비',
     'High contrast is easiest to read on a projector or in a bright room.': '프로젝터나 밝은 교실에서는 고대비가 가장 잘 보입니다.',
+    'Season': '계절', 'Standard': '기본', 'Auto by date': '날짜에 맞춰 자동', 'Spring': '봄', 'Summer': '여름', 'Autumn': '가을', 'Winter': '겨울', 'Holiday': '연말 축제',
+    'A gentle seasonal colour. Auto by date changes it for you.': '은은한 계절 색입니다. 날짜에 맞춰 자동을 고르면 알아서 바뀝니다.',
+    'Background effect': '배경 효과', 'On': '켜기', 'Off': '끄기',
+    'Soft snow, petals or leaves behind the books. Only with a season chosen.': '책 뒤로 눈, 꽃잎, 낙엽이 천천히 내립니다. 계절을 고른 경우에만 나옵니다.',
+    'Off on this computer, because it is set to show less motion.': '이 컴퓨터는 움직임 줄이기로 설정되어 있어 꺼져 있습니다.',
     'Books on the shelf': '책장 보기', 'Covers': '표지', 'List': '목록', 'Book size': '책 크기', 'Normal': '보통', 'Large': '크게',
     'Large covers and titles are easier to see from the back of the room.': '표지와 제목이 크면 교실 뒤에서도 잘 보입니다.',
     'Show covers': '표지로 보기', 'Show as a list': '목록으로 보기', 'Shelf view': '책장 보기', 'Shelves': '책꽂이',
