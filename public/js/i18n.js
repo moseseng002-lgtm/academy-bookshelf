@@ -24,6 +24,7 @@
     'Add a book': '책 추가', 'Manage books': '책 관리', 'Class tools': '수업 도구', 'Log out': '로그아웃',
     'Student link': '학생용 링크', 'Teacher log in': '교사 로그인', 'Copy link': '링크 복사', 'Copied': '복사됨',
     'Make a new link': '새 링크 만들기', 'Turn off': '끄기', 'Turn on': '켜기',
+    'This page was opened as “localhost”, which phones cannot open. Open the bookshelf at this computer’s network address instead.': '이 페이지는 “localhost”로 열려 있어 휴대폰에서는 열 수 없습니다. 이 컴퓨터의 네트워크 주소로 책장을 여세요.',
     'This student link no longer works. Ask your teacher for the new link.': '이 학생용 링크는 더 이상 사용할 수 없습니다. 선생님께 새 링크를 받으세요.',
     'Bookshelf': '책장', 'Back to the bookshelf': '책장으로 돌아가기', 'Timer': '타이머', 'Name picker': '이름 뽑기',
     'Scoreboard': '점수판', 'Whiteboard': '화이트보드', 'Find a book': '책 찾기', 'Find a file': '파일 찾기',

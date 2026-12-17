@@ -14,6 +14,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const crypto = require('crypto');
+const os = require('os');
 const express = require('express');
 const BookData = require('./public/js/bookdata.js'); // cleans book.json settings; also used by the shelf page
 
@@ -462,15 +463,29 @@ app.get('/listen/:code', async (req, res) => {
   res.redirect('/audio');
 });
 
+// This computer's addresses on the academy network (for example 192.168.0.35), best first.
+// Shown when the app starts, and used for the student link when a teacher opened the
+// bookshelf as "localhost" on this computer (phones cannot open "localhost").
+function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if ((a.family === 'IPv4' || a.family === 4) && !a.internal && !a.address.startsWith('169.254.')) out.push(a.address);
+    }
+  }
+  const rank = (ip) => (/^192\.168\./.test(ip) ? 0 : /^10\./.test(ip) ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3);
+  return [...new Set(out)].sort((a, b) => rank(a) - rank(b));
+}
+
 // For teachers: the student link (null when it is off), a new one, or turn it off.
 app.get('/api/listen-link', requireTeacher, async (req, res) => {
   await listenReady;
-  res.json({ code: listenLink.code });
+  res.json({ code: listenLink.code, lan: lanAddresses() });
 });
 app.post('/api/listen-link', requireTeacher, async (req, res) => {
   try {
     await saveListenCode(crypto.randomBytes(9).toString('base64url'));
-    res.json({ code: listenLink.code });
+    res.json({ code: listenLink.code, lan: lanAddresses() });
   } catch (err) {
     res.status(500).json({ error: explainWriteError(err) });
   }
@@ -1486,9 +1501,25 @@ if (require.main === module) {
   if (!fs.existsSync(LIBRARY_DIR)) {
     console.warn(`[bookshelf] The library folder ${LIBRARY_DIR} does not exist yet.`);
   }
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`[bookshelf] ${SITE_NAME} is running on port ${PORT}`);
     console.log(`[bookshelf] Reading books from ${LIBRARY_DIR}`);
+    const ips = lanAddresses();
+    if (ips.length) {
+      console.log('[bookshelf] Open it on a smartboard or another computer at:');
+      for (const ip of ips) console.log(`[bookshelf]     http://${ip}:${PORT}`);
+    } else {
+      console.log('[bookshelf] This computer has no network address yet. Check its network cable or Wi-Fi.');
+    }
+  });
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`[bookshelf] Port ${PORT} is already in use. Is the bookshelf already running in another window?`);
+      console.error('[bookshelf] Close that window, or change PORT in settings.json.');
+    } else {
+      console.error(`[bookshelf] Could not start: ${err.message}`);
+    }
+    process.exit(1);
   });
 }
 

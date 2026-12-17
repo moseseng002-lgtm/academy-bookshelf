@@ -471,3 +471,13 @@ test('the student link opens audio and videos only, and stops working when chang
   assert.strictEqual((await (await fetch(base + '/api/listen-link', { headers: { cookie: teacher } })).json()).code, null);
   assert.strictEqual((await fetch(base + '/vendor/qrcode.js')).status, 200);
 });
+
+test('the student link tells teachers this computer\'s network addresses', async () => {
+  const { cookie } = await login('teach');
+  const res = await fetch(`${base}/api/listen-link`, { headers: { cookie } });
+  assert.strictEqual(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.lan));
+  for (const ip of body.lan) assert.match(ip, /^\d+\.\d+\.\d+\.\d+$/);
+  assert.ok(!body.lan.includes('127.0.0.1'));
+});
