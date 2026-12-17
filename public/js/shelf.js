@@ -1,9 +1,16 @@
 // The bookshelf page: shows every book, grouped by shelf.
-import * as pdfjsLib from '/vendor/pdfjs/pdf.min.mjs';
-
 import { GLOW_HTML, wireCoverGlow, enableTilt } from '/js/depth.js';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+// PDF.js (about 540 KB) is only needed to draw page 1 for a book with no cover picture that isn't
+// remembered yet, so it is fetched the first time that happens instead of before the shelf can show.
+let pdfjsReady = null;
+function loadPdfjs() {
+  pdfjsReady ||= import('/vendor/pdfjs/pdf.min.mjs').then((lib) => {
+    lib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
+    return lib;
+  });
+  return pdfjsReady;
+}
 
 const shelvesEl = document.getElementById('shelves');
 const searchEl = document.getElementById('search');
@@ -15,8 +22,10 @@ let canManage = false;
 let shelfTab = localStorage.getItem('shelf-tab') || 'All';
 // Under the top bar: the shelf filter pills, how many books are shown (with "Reset all" when the
 // search or a shelf pill hides some of them), and covers / list.
-const toolbarEl = document.createElement('div');
-toolbarEl.className = 'shelf-toolbar hidden';
+// index.html already holds a placeholder of the same size (so the shelf doesn't jump down when the
+// books arrive); it is filled in here.
+const toolbarEl = document.getElementById('shelf-toolbar') || document.createElement('div');
+toolbarEl.className = 'shelf-toolbar';
 toolbarEl.innerHTML = `
   <div class="shelf-tabs" role="toolbar" aria-label="Shelves"></div>
   <div class="toolbar-right">
@@ -30,10 +39,11 @@ toolbarEl.innerHTML = `
 const tabsEl = toolbarEl.querySelector('.shelf-tabs');
 const countEl = toolbarEl.querySelector('.result-count');
 const resetBtn = toolbarEl.querySelector('.reset-all');
-shelvesEl.parentNode.insertBefore(toolbarEl, shelvesEl);
-const recentEl = document.createElement('div');
+if (!toolbarEl.isConnected) shelvesEl.parentNode.insertBefore(toolbarEl, shelvesEl);
+// The greeting and recent books. index.html draws a placeholder in it while the books load.
+const recentEl = document.getElementById('recent-wrap') || document.createElement('div');
 recentEl.className = 'recent-wrap';
-shelvesEl.parentNode.insertBefore(recentEl, toolbarEl);
+if (!recentEl.isConnected) shelvesEl.parentNode.insertBefore(recentEl, toolbarEl);
 
 // Covers or list, and the book size, are kept on this smartboard (Display settings).
 function paintView() {
@@ -61,13 +71,17 @@ if ('IntersectionObserver' in window) {
 }
 
 // One tab for each shelf, plus "All books". With only one shelf, the tabs are the levels instead.
-const tabKey = (b) => (new Set(books.map((x) => x.shelf)).size > 1 ? b.shelf : b.level || 'Other');
+// (Whether there is more than one shelf is worked out once in setBooks, not for every book.)
+let manyShelves = false;
+const tabKey = (b) => (manyShelves ? b.shelf : b.level || 'Other');
 function renderTabs() {
-  const names = [...new Set(books.map(tabKey))];
+  const counts = new Map();
+  for (const b of books) counts.set(tabKey(b), (counts.get(tabKey(b)) || 0) + 1);
+  const names = [...counts.keys()];
   if (!names.includes(shelfTab)) shelfTab = 'All';
   tabsEl.classList.toggle('hidden', names.length < 2);
   toolbarEl.classList.toggle('hidden', !books.length);
-  const count = (n) => (n === 'All' ? books.length : books.filter((b) => tabKey(b) === n).length);
+  const count = (n) => (n === 'All' ? books.length : counts.get(n) || 0);
   tabsEl.innerHTML = ['All', ...names].map((n) => `<button class="shelf-tab ${n === shelfTab ? 'active' : ''}" data-shelf="${escapeHtml(n)}" aria-pressed="${n === shelfTab}">${n === 'All' ? 'All books' : escapeHtml(n)} <small>${count(n)}</small></button>`).join('');
 }
 function setTab(name) {
@@ -105,17 +119,35 @@ resetBtn.addEventListener('click', () => {
 });
 
 let books = [];
+// Kept between draws, so typing in the search box only re-arranges cards that already exist: no new
+// HTML, no new cover requests, no re-decoding pictures.
+const cardCache = new Map();
+// The lowercase text the search box looks through, made once per book.
+const searchText = new WeakMap();
+// What the shelf showed last time, so a key press that doesn't change the result skips the redraw.
+let drawn = '';
+function setBooks(list) {
+  books = list;
+  manyShelves = new Set(books.map((b) => b.shelf)).size > 1;
+  for (const b of books) searchText.set(b, `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase());
+  cardCache.clear();
+  drawn = '';
+}
 
 function render(filter, animate) {
   const q = (filter || '').trim().toLowerCase();
   // A search looks through every shelf; otherwise only the chosen tab is shown.
-  const shown = books.filter((b) => (q ? `${b.title} ${b.subtitle} ${b.level} ${b.shelf}`.toLowerCase().includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
+  const shown = books.filter((b) => (q ? searchText.get(b).includes(q) : shelfTab === 'All' || tabKey(b) === shelfTab));
   const narrowed = books.length > 0 && isNarrowed();
   countEl.textContent = narrowed
     ? `Showing ${shown.length} of ${books.length} books`
     : shown.length === 1 ? '1 book' : `${shown.length} books`;
   resetBtn.classList.toggle('hidden', !narrowed);
   toolbarEl.classList.toggle('narrowed', narrowed);
+  // Same books, in the same order, as already on the screen: nothing to redraw.
+  const key = `${q ? 'q' : ''}|${canManage}|${shown.map((b) => b.id).join('\n')}`;
+  if (!animate && shown.length && key === drawn) return;
+  drawn = shown.length ? key : '';
   shelvesEl.classList.toggle('animate-in', Boolean(animate));
   shelvesEl.setAttribute('aria-busy', 'false');
   if (!books.length && currentSide() === 'korean') {
@@ -155,7 +187,7 @@ function render(filter, animate) {
     section.className = 'shelf';
     section.innerHTML = `<h2 class="shelf-head" style="--i:${i}">${escapeHtml(name)} <span class="count">${list.length}</span></h2><div class="shelf-row"></div>`;
     const row = section.querySelector('.shelf-row');
-    for (const b of list) row.appendChild(bookCard(b, i++));
+    for (const b of list) row.appendChild(cardFor(b, i++));
     shelvesEl.appendChild(section);
   }
   if (canManage && !q) shelvesEl.appendChild(addCard());
@@ -171,10 +203,24 @@ function emptyState(ic, title, text, action) {
   </div>`;
 }
 
+// The books opened last on this smartboard. Read once and only parsed again when it changes,
+// since every card asks for it.
+let recentRaw;
+let recentParsed = [];
+function recentList() {
+  let raw = null;
+  try { raw = localStorage.getItem('recent-books'); } catch {}
+  if (raw !== recentRaw) {
+    recentRaw = raw;
+    try { recentParsed = JSON.parse(raw) || []; } catch { recentParsed = []; }
+    if (!Array.isArray(recentParsed)) recentParsed = [];
+  }
+  return recentParsed;
+}
+
 // "Continue where you left off": the books opened last on this smartboard.
 function recentBooks() {
-  let list = [];
-  try { list = JSON.parse(localStorage.getItem('recent-books')) || []; } catch {}
+  const list = recentList();
   return list.map((r) => ({ ...r, book: books.find((b) => b.id === r.id) })).filter((r) => r.book).slice(0, 4);
 }
 // The top of the page: a short greeting, then the books opened last on this smartboard.
@@ -201,7 +247,7 @@ function renderRecent() {
       <div class="cover-stage${i === 0 ? ' glow' : ''}" style="${r.book.color ? `--c:${escapeHtml(r.book.color)}` : ''}">
         ${i === 0 ? GLOW_HTML : ''}
         <div class="recent-cover book-cover">
-          ${r.book.coverUrl ? `<img src="${escapeHtml(r.book.coverUrl)}" alt="">` : ''}
+          ${r.book.coverUrl ? `<img src="${escapeHtml(r.book.coverUrl)}" alt="" decoding="async"${i === 0 ? ' fetchpriority="high"' : ''}>` : ''}
         </div>
       </div>
       <div class="recent-meta">
@@ -237,13 +283,29 @@ function addCard() {
 }
 
 function lastVisit(id) {
-  try { return (JSON.parse(localStorage.getItem('recent-books')) || []).find((x) => x.id === id) || null; } catch { return null; }
+  return recentList().find((x) => x && x.id === id) || null;
 }
 function lastPage(id) {
   const r = lastVisit(id);
   return r ? r.page : '';
 }
 const readerUrl = (b, page) => '/reader?book=' + encodeURIComponent(b.id) + (page ? '&page=' + encodeURIComponent(page) : '');
+
+// The card for a book, made once and reused on later draws (only its place in the
+// ease-in order changes).
+function cardFor(b, i) {
+  let card = cardCache.get(b.id);
+  if (!card) {
+    card = bookCard(b, i);
+    cardCache.set(b.id, card);
+  } else {
+    card.style.setProperty('--i', i);
+  }
+  return card;
+}
+
+// Covers in the first row or so load straight away; the rest wait until they are scrolled near.
+const EAGER_COVERS = 6;
 
 // A book on the shelf: the cover (with a spine and an "Open" button on hover), title and badges,
 // and an (i) button for the book's details.
@@ -256,7 +318,7 @@ function bookCard(b, i = 0) {
     <a class="book-link" href="${readerUrl(b)}" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
       ${GLOW_HTML}
       <div class="book-cover">
-        ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" loading="lazy">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
+        ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" loading="${i < EAGER_COVERS ? 'eager' : 'lazy'}" decoding="async">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
         <span class="cover-overlay" aria-hidden="true"><span class="cover-open">${icon('play')}<span>${page ? 'Continue' : 'Open'}</span></span></span>
       </div>
       <div class="book-meta">
@@ -300,7 +362,7 @@ function showDetails(b) {
       <div class="cover-stage glow" style="${b.color ? `--c:${escapeHtml(b.color)}` : ''}">
         ${GLOW_HTML}
         <div class="book-cover">
-          ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
+          ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" decoding="async">` : `<div class="placeholder">${escapeHtml(b.title)}</div>`}
         </div>
       </div>
       <div>
@@ -351,6 +413,7 @@ async function makeCover(el, b) {
   if (!dataUrl) {
     el.classList.add('rendering');
     try {
+      const pdfjsLib = await loadPdfjs();
       const task = pdfjsLib.getDocument({ url: b.pdfUrl, disableAutoFetch: true });
       const pdf = await task.promise;
       const page = await pdf.getPage(1);
@@ -372,6 +435,7 @@ async function makeCover(el, b) {
   el.classList.remove('rendering');
   const ph = el.querySelector('.placeholder');
   const img = document.createElement('img');
+  img.decoding = 'async';
   img.src = dataUrl;
   img.alt = '';
   if (ph) ph.replaceWith(img); else el.prepend(img);
@@ -385,7 +449,7 @@ try {
   const data = await api('/api/books');
   setSiteName(data.siteName);
   document.title = data.siteName;
-  books = data.books;
+  setBooks(data.books);
   canManage = Boolean(data.canManage);
   buildShelfMenu(canManage);
   sectionNav('books', data.role);
@@ -393,6 +457,7 @@ try {
   renderRecent();
   render('', true);
 } catch (err) {
+  recentEl.innerHTML = '';
   buildShelfMenu(false);
   toolbarEl.classList.add('hidden');
   showLoadError(shelvesEl, err);
