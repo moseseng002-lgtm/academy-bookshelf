@@ -204,8 +204,9 @@ It takes about an hour.
 #### Step 1: Make the Oracle Cloud account
 
 1. Go to [oracle.com/cloud/free](https://www.oracle.com/cloud/free/) and click **Start for free**.
-2. Fill in your details. For **Home Region**, choose **South Korea Central (Seoul)**, or **South Korea North
-   (Chuncheon)** if Seoul is not offered. **You can't change this later**, and the free server must be in this region.
+2. Fill in your details. For **Home Region**, choose **South Korea Central (Seoul)**. **You can't change this later**,
+   and the free server must be in this region. **Don't choose South Korea North (Chuncheon)**: Oracle doesn't offer the
+   free Ampere server there. If Seoul isn't offered, choose **Japan East (Tokyo)** or **Japan Central (Osaka)** instead.
 3. Add a credit or debit card (not a prepaid card). Oracle may hold about $1 to check it, and gives it back within a few days.
 4. Wait for the email that says your account is ready, and sign in.
 
