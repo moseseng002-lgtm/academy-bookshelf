@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const os = require('os');
 const express = require('express');
 const BookData = require('./public/js/bookdata.js'); // cleans book.json settings; also used by the shelf page
+const AnswerCheck = require('./public/js/check.js'); // right or wrong answers; also used by the reader
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -411,10 +412,10 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
   const visible = req.role === 'teacher'
     ? book.hotspots
     : book.hotspots
-      .filter((h) => h.type !== 'answer' || (Array.isArray(h.fields) && h.fields.length))
-      .map((h) => (h.type === 'answer'
-        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh, kind, group }) => ({ x, y, w, h: fh, ...(kind ? { kind } : {}), ...(group ? { group: String(group).slice(0, 40) } : {}) })) }
-        : h));
+      .map((h, ref) => (h.type === 'answer'
+        ? (Array.isArray(h.fields) && h.fields.length ? { page: h.page, type: 'answer', locked: true, ref, fields: h.fields.map(({ x, y, w, h: fh, kind, group }) => ({ x, y, w, h: fh, ...(kind ? { kind } : {}), ...(group ? { group: String(group).slice(0, 40) } : {}) })) } : null)
+        : h))
+      .filter(Boolean);
   res.json({
     siteName: SITE_NAME,
     role: req.role,
@@ -530,6 +531,23 @@ async function listMedia(dir, prefix = '', depth = 0) {
   return out.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
 }
 
+// Check answers for students, whose pages have no answers in them: right or wrong for each box they
+// filled in, without sending the answers. items: [{ ref (the answer button's number), i (its box), mine }].
+app.post('/api/books/:id/check', requireLogin, async (req, res) => {
+  const id = req.params.id;
+  if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
+  const book = await readBookFolder(id);
+  if (!book) return res.status(404).json({ error: 'Book not found.' });
+  const items = Array.isArray(req.body && req.body.items) ? req.body.items.slice(0, 400) : [];
+  const results = items.map((it) => {
+    const h = book.hotspots[Number.isInteger(it && it.ref) ? it.ref : -1];
+    if (!h || h.type !== 'answer' || !Array.isArray(h.fields)) return null;
+    const f = h.fields[Number.isInteger(it.i) ? it.i : -1];
+    return f ? AnswerCheck.checkField(f, String(it.mine == null ? '' : it.mine).slice(0, 300), h.fields) : null;
+  });
+  res.json({ results });
+});
+
 app.get('/api/books/:id/media', requireTeacher, async (req, res) => {
   const id = req.params.id;
   if (!(await isBookFolder(id))) return res.status(404).json({ error: 'Book not found.' });
@@ -551,6 +569,7 @@ function cleanHotspot(h) {
       out.fields = h.fields.slice(0, 80).map((f) => ({
         x: num(f.x), y: num(f.y), w: Math.max(0.5, num(f.w)), h: Math.max(0.5, num(f.h)), text: text(f.text, 300),
         ...(['tick', 'circle'].includes(f.kind) ? { kind: f.kind } : {}),
+        ...(f.kind === 'circle' && text(f.group, 40) ? { group: text(f.group, 40) } : {}),
       }));
       if (!out.fields.length) delete out.fields;
     }

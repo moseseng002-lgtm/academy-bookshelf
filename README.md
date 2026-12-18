@@ -589,7 +589,13 @@ An answer button can also have **answer boxes** that sit over the blanks on the 
   Typed answers are not saved; they disappear when you turn the page.
 - Teachers see a small **eye** in each box. Tap it to show that one answer.
 - Tap the green **answer button** to fill in every box for that activity. Tap it again to empty them.
-- **Answers** in the toolbar fills in every box on the pages you see.
+- The **Answers** menu in the toolbar works on the pages you see:
+  - **Check answers** marks each typed, ticked or circled answer with a green ✓ or a red ✗ and says how many are right.
+    Spelling must match, but capitals and punctuation do not, and `big / large` accepts either word. Long answers
+    (more than 8 words) are left for the teacher to check. Students can check too: the server marks their answers
+    without sending them the answer key.
+  - **Show all answers** (teachers) fills in every box and draws the matching lines. **Hide all answers** takes them off again.
+  - **Delete my answers** empties the boxes. **Answer buttons** (teachers) shows or hides the small answer buttons.
 
 To add boxes, tap **Buttons**, tap the answer button (or make a new one), type the answers like `1 family 2 friend 3 sister`,
 then tap **Draw answer boxes on the page**. The bar at the top shows the next answer. Drag over each blank to draw its box

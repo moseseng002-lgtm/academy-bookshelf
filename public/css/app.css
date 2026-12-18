@@ -249,6 +249,18 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .afield.circle.circled { border-style: solid; border-color: #1d2a44; }
 .afield.circle.wide { border-radius: 999px; }
 .afield.circle.circled.answer-mark { border-color: #d0182b; }
+/* Check answers: green for right, red for wrong, with a round ✓ / ✗ badge just after the box */
+.afield.right, .afield.wrong { overflow: visible; }
+.afield.right { background: rgba(31,157,85,.14); box-shadow: inset 0 0 0 2px #1f9d55; }
+.afield.wrong { background: rgba(208,24,43,.1); box-shadow: inset 0 0 0 2px #d0182b; }
+.afield.circle.right, .afield.circle.wrong { background: transparent; box-shadow: none; }
+.afield.circle.circled.right { border-color: #1f9d55; }
+.afield.circle.circled.wrong { border-color: #d0182b; }
+.afield .fmark { position: absolute; left: 100%; top: 50%; transform: translate(.2em, -50%); z-index: 2; display: grid; place-items: center;
+  min-width: 1.35em; height: 1.35em; font-size: max(13px, .85em); border-radius: 999px; background: #1f9d55; color: #fff;
+  font-style: normal; font-weight: 900; font-family: var(--font); line-height: 1; pointer-events: none; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.afield.wrong .fmark { background: #d0182b; }
+.afield.multi .fmark { top: 0; transform: translate(.2em, 0); }
 .afield.editing { border: 2px dashed #ffb300; background: rgba(255,225,77,.25); cursor: move; touch-action: none; }
 .afield.editing.selected { border-style: solid; box-shadow: 0 0 0 3px rgba(255,179,0,.5); }
 .afield.ghost { pointer-events: none; }
