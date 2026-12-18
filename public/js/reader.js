@@ -278,7 +278,13 @@ function makeField(view, h, f, i) {
   box.style.top = f.y + '%';
   box.style.width = f.w + '%';
   box.style.height = f.h + '%';
-  box.style.fontSize = Math.max(10, (f.h / 100) * view.h * 0.62) + 'px';
+  // Text size from the box's height, but never bigger than a line of the book's own text, so a tall
+  // box (several lines to write in) gets normal-sized writing that wraps instead of giant letters.
+  const fieldPx = (f.h / 100) * view.h;
+  const fontPx = Math.max(10, Math.min(fieldPx * 0.62, view.w * 0.022));
+  box.style.fontSize = fontPx + 'px';
+  const multi = fieldPx > fontPx * 2.4 && f.kind !== 'tick' && f.kind !== 'circle';
+  if (multi) box.classList.add('multi');
   if (fieldEdit && fieldEdit.h === h) {
     box.innerHTML = `<span class="ftext">${escapeHtml(f.text || '')}</span><button class="fdel" title="Delete this box">${icon('close')}</button><i class="fresize"></i>`;
     box.querySelector('.fdel').addEventListener('pointerdown', (e) => { e.stopPropagation(); });
@@ -292,25 +298,42 @@ function makeField(view, h, f, i) {
     box.addEventListener('pointerdown', (e) => startFieldDrag(e, view, h, f, e.target.classList.contains('fresize')));
     return box;
   }
-  if (f.kind === 'tick' || f.kind === 'circle') return markField(box, f);
+  if (f.kind === 'tick' || f.kind === 'circle') {
+    box._siblings = () => h.fields || [];
+    // The ring goes a little outside the word, so the circle goes around it instead of over it.
+    // A long, thin choice (a whole sentence to pick) gets a rounded ring instead of an oval.
+    const pxW = (f.w / 100) * view.w;
+    if (f.kind === 'circle') {
+      const pad = Math.max(3, Math.min(fieldPx * 0.45, 10));
+      if (pxW > fieldPx * 4) box.classList.add('wide');
+      box.style.borderWidth = Math.max(1.5, Math.min(3, (fieldPx + pad * 2) * 0.12)) + 'px';
+      box.style.top = `calc(${f.y}% - ${pad}px)`;
+      box.style.height = `calc(${f.h}% + ${pad * 2}px)`;
+      box.style.left = `calc(${f.x}% - ${pad}px)`;
+      box.style.width = `calc(${f.w}% + ${pad * 2}px)`;
+    }
+    return markField(box, f);
+  }
   if (f._shown && f.text) {
     box.innerHTML = `<span class="ftext">${escapeHtml(f.text || '')}</span>`;
     box.title = 'Tap to hide the answer';
     box.addEventListener('click', (e) => { e.stopPropagation(); f._shown = false; refreshLayers(); });
+    if (!multi) fitText(box);
     return box;
   }
-  const input = document.createElement('input');
+  const input = document.createElement(multi ? 'textarea' : 'input');
   input.value = f._typed || '';
   input.setAttribute('aria-label', `Answer ${i + 1}`);
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.inputMode = 'text';
   input.enterKeyHint = 'done';
-  input.addEventListener('input', () => { f._typed = input.value; });
+  input.addEventListener('input', () => { f._typed = input.value; if (f._result != null) { f._result = null; box.classList.remove('right', 'wrong'); } });
+  markResult(box, f);
   input.addEventListener('pointerdown', (e) => e.stopPropagation());
   // Some smartboards only bring up the on-screen keyboard after a real focus from a tap.
   input.addEventListener('pointerup', () => { if (document.activeElement !== input) input.focus({ preventScroll: true }); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !(multi && e.shiftKey)) { e.preventDefault(); input.blur(); } });
   box.appendChild(input);
   if (!h.locked && f.text) {
     const eye = document.createElement('button');
@@ -322,6 +345,19 @@ function makeField(view, h, f, i) {
     box.appendChild(eye);
   }
   return box;
+}
+
+// A shown answer longer than its one-line box: smaller letters (down to about half size), then a
+// second line that may spill over the page a little, rather than cutting the answer off with "...".
+function fitText(box) {
+  requestAnimationFrame(() => {
+    const t = box.querySelector('.ftext');
+    if (!t || !box.isConnected || t.scrollWidth <= t.clientWidth + 1) return;
+    const base = parseFloat(box.style.fontSize) || 14;
+    const scale = Math.max(0.55, t.clientWidth / t.scrollWidth);
+    box.style.fontSize = Math.max(9, base * scale) + 'px';
+    if (t.scrollWidth > t.clientWidth + 1) box.classList.add('spill');
+  });
 }
 
 // Matching activities: red lines joining each pair of dots, drawn when the answers are shown.
@@ -357,11 +393,93 @@ function markField(box, f) {
     e.stopPropagation();
     if (showing) { f._shown = false; refreshLayers(); return; }
     if (f.kind === 'tick') f._typed = { '': '✓', '✓': '✗' }[f._typed || ''] || '';
-    else f._typed = f._typed ? '' : '1';
+    else {
+      f._typed = f._typed ? '' : '1';
+      // Choices in the same group (like True / False): circling one takes the circle off the others.
+      if (f._typed && f.group && box._siblings) box._siblings().forEach((o) => { if (o !== f && o.group === f.group) o._typed = ''; });
+    }
     f._shown = false;
+    f._result = null;
+    if (f.group && box._siblings) box._siblings().forEach((o) => { if (o.group === f.group) o._result = null; });
     refreshLayers();
   });
+  if (!showing) markResult(box, f);
   return box;
+}
+
+// Check answers -------------------------------------------------------------
+// After Check, each answered box shows a green ✓ or a red ✗. Changing the answer takes the mark off.
+function markResult(box, f) {
+  if (f._result === true || f._result === false) {
+    box.classList.add(f._result ? 'right' : 'wrong');
+    const m = document.createElement('i');
+    m.className = 'fmark';
+    m.setAttribute('aria-label', f._result ? 'Right' : 'Wrong');
+    m.textContent = f._result ? '✓' : '✗';
+    box.appendChild(m);
+  }
+}
+
+/** Answer buttons with boxes on the pages on screen now. */
+function answerSetsOnScreen() {
+  const pages = state.pageViews.map((v) => v.n);
+  return state.book.hotspots.filter((h) => h.type === 'answer' && Array.isArray(h.fields) && pages.includes(Number(h.page)));
+}
+
+async function checkAnswers() {
+  // Typing that has not left its box yet still counts.
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.afield')) document.activeElement.blur();
+  const sets = answerSetsOnScreen();
+  const ask = []; // students: the server checks, because their pages have no answers in them
+  for (const h of sets) {
+    h.fields.forEach((f, i) => {
+      f._result = null;
+      if (!f._typed) return;
+      if (h.locked) ask.push({ f, item: { ref: h.ref, i, mine: f._typed } });
+      else f._result = AnswerCheck.checkField(f, f._typed, h.fields);
+    });
+  }
+  if (ask.length) {
+    try {
+      const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/check`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: ask.map((a) => a.item) }),
+      });
+      if (!res.ok) throw new Error(res.status);
+      const { results } = await res.json();
+      ask.forEach((a, i) => { a.f._result = results[i] === true || results[i] === false ? results[i] : null; });
+    } catch (e) {
+      showToast('The answers could not be checked. Check the connection and try again.');
+      return;
+    }
+  }
+  const marked = sets.flatMap((h) => h.fields).filter((f) => f._result === true || f._result === false);
+  const right = marked.filter((f) => f._result).length;
+  const typedOpen = sets.flatMap((h) => h.fields).filter((f) => f._typed && f._result == null).length;
+  refreshLayers();
+  if (!marked.length) {
+    showToast(typedOpen ? 'These answers are for the teacher to check.' : 'Type, tick or circle some answers first, then press Check.');
+    return;
+  }
+  showToast(`${right} of ${marked.length} right${right === marked.length ? '. Well done!' : ''}${typedOpen ? ` (${typedOpen} for the teacher to check)` : ''}`, 5000);
+}
+
+function showAllAnswers(show) {
+  const sets = answerSetsOnScreen();
+  let n = 0;
+  for (const h of state.book.hotspots.filter((x) => x.type === 'answer' && state.pageViews.some((v) => v.n === Number(x.page)))) {
+    if (h.locked) continue;
+    for (const f of h.fields || []) { if (f.text) { f._shown = show; n++; } if (!show) f._result = null; }
+    if (Array.isArray(h.lines) && h.lines.length) { h._linesShown = show; n++; }
+  }
+  if (!show) sets.forEach((h) => h.fields.forEach((f) => { f._result = null; }));
+  if (!show) $('answerBox').classList.add('hidden');
+  refreshLayers();
+  if (show && !n) showToast('There are no answers to show on these pages.');
+}
+
+function clearMyAnswers() {
+  answerSetsOnScreen().forEach((h) => h.fields.forEach((f) => { f._typed = ''; f._result = null; }));
+  refreshLayers();
 }
 
 // Audio player ---------------------------------------------------------------
@@ -758,6 +876,13 @@ function toolButton(id, iconName, label, title) {
 
 // Tools that live in the "Show" and "More" pop-up groups, so the bar stays short.
 const TOOL_GROUPS = {
+  answers: [
+    ['check', 'answers', 'Check answers', 'Mark the typed, ticked and circled answers on these pages right or wrong'],
+    ['showAll', 'board', 'Show all answers', 'Fill in every answer on these pages', 'teacher'],
+    ['hideAll', 'close', 'Hide all answers', 'Take the answers and the right / wrong marks off these pages'],
+    ['clearMine', 'eraser', 'Delete my answers', 'Empty the boxes typed, ticked or circled on these pages'],
+    ['answers', 'eye', 'Answer buttons', 'Show or hide the small answer buttons next to each activity', 'teacher'],
+  ],
   show: [
     ['spot', 'spot', 'Spotlight', 'Shine a light on one part of the page'],
     ['cover', 'cover', 'Cover', 'Hide part of the page and reveal it slowly'],
@@ -790,7 +915,8 @@ function buildToolbar() {
     toolButton('undo', 'undo', 'Undo'),
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="Teach">',
     groupButton('show', 'eye', 'Show', 'Spotlight, cover, focus and magnifier'),
-    teacher && hasAnswers ? toolButton('answers', 'answers', 'Answers', 'Show or hide the answer buttons') : '',
+    hasAnswers && (teacher || state.book.hotspots.some((h) => h.locked))
+      ? groupButton('answers', 'answers', 'Answers', 'Check answers, show or hide them') : '',
     '</div><div class="tool-sep"></div><div class="tool-row" data-label="View">',
     toolButton('fit', 'fit', 'Fit', 'Fit the page to the screen'),
     toolButton('spread', 'spread', 'Pages', 'One page or two pages'),
@@ -818,6 +944,10 @@ function runTool(t) {
     case 'spot': spot.classList.contains('hidden') ? openSpotlight() : closeOverlays(); break;
     case 'cover': shade.classList.contains('hidden') ? openShade() : closeOverlays(); break;
     case 'answers': setAnswers(!state.showAnswers); break;
+    case 'check': checkAnswers(); break;
+    case 'showAll': showAllAnswers(true); break;
+    case 'hideAll': showAllAnswers(false); break;
+    case 'clearMine': clearMyAnswers(); break;
     case 'zoomIn': setZoom(state.zoom * 1.25); break;
     case 'zoomOut': setZoom(state.zoom / 1.25); break;
     case 'fit': setZoom(1); break;
@@ -1024,7 +1154,7 @@ async function saveButtons() {
   const clean = state.book.hotspots.map(({ url, missing, videoUrl, ...rest }) => {
     const out = rest.type === 'link' ? { ...rest, url } : { ...rest };
     Object.keys(out).filter((k) => k.startsWith('_')).forEach((k) => delete out[k]);
-    if (out.fields) out.fields = out.fields.map(({ x, y, w, h, text, kind }) => ({ x, y, w, h, text, ...(kind ? { kind } : {}) }));
+    if (out.fields) out.fields = out.fields.map(({ x, y, w, h, text, kind, group }) => ({ x, y, w, h, text, ...(kind ? { kind } : {}), ...(group ? { group } : {}) }));
     return out;
   });
   try {
