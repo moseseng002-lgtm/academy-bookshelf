@@ -655,6 +655,30 @@ python3 tools/odbc6_buttons.py ODBC6_SB_WB_Answer_Key_and_Scripts.pdf OUT_DIR --
 for the Units menu and the Workbook / Student Book button. For a Workbook, add `--titles-from "path/to/Student Book folder"`
 to use the Student Book's unit names.
 
+### Books from Claudi's Digital Bookshelf (MLI, LUA, GIIL)
+
+`tools/import-mli.js` brings the books of Claudi's Digital Bookshelf into the bookshelf, with their sound buttons,
+read-along videos, web links and answers. Unzip `MLI_Digital_Bookshelf.zip` (and `MLI_Starter_Videos.zip` for Moses
+Starter English), then run:
+
+```
+node tools/import-mli.js MLI_Digital_Bookshelf LIBRARY_FOLDER --videos MLI_Starter_Videos
+```
+
+- Each book becomes a folder named `mli-<book>` (for example `mli-giil-sb`) with `book.pdf` (the page pictures, at full
+  quality), `cover.jpg`, `book.json` and only the audio and video files that book uses.
+- Add `--only giil,lua` to bring in some courses only. The LUA and GIIL zips are parts of the MLI one, so the MLI folder is enough.
+- Sound buttons sit where Claudi put them. Pages of Moses Starter English, whose tracks belong to the whole page, get a
+  column of sound buttons in the right margin.
+- Each page with answers gets one **p12**-style answer button at the top right. It holds the typing boxes, tick boxes,
+  words to circle (circling one word clears the others of the same question) and matching lines. Claudi's answer-key and
+  quiz pop-ups become **Key** buttons.
+- Moses Starter English videos go to the book's `video` folder, so they are listed on the Videos page. Course audio and
+  videos that no page uses go to `_resources/audio/<course>` and `_resources/videos/<course>`.
+- Running it again replaces the `mli-` book folders, so changes made to their buttons in the bookshelf are lost.
+  Nothing else in the library is touched.
+- The Oxford books are for the academy only: keep the bookshelf behind its passwords and on the academy network.
+
 ### Doing it by hand in book.json
 
 You can also type buttons into `book.json` yourself. Each button is one line in the `hotspots` list:

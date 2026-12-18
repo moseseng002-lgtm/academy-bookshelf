@@ -413,7 +413,7 @@ app.get('/api/books/:id', requireLogin, async (req, res) => {
     : book.hotspots
       .filter((h) => h.type !== 'answer' || (Array.isArray(h.fields) && h.fields.length))
       .map((h) => (h.type === 'answer'
-        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh, kind }) => ({ x, y, w, h: fh, ...(kind ? { kind } : {}) })) }
+        ? { page: h.page, type: 'answer', locked: true, fields: h.fields.map(({ x, y, w, h: fh, kind, group }) => ({ x, y, w, h: fh, ...(kind ? { kind } : {}), ...(group ? { group: String(group).slice(0, 40) } : {}) })) }
         : h));
   res.json({
     siteName: SITE_NAME,

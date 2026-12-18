@@ -278,7 +278,13 @@ function makeField(view, h, f, i) {
   box.style.top = f.y + '%';
   box.style.width = f.w + '%';
   box.style.height = f.h + '%';
-  box.style.fontSize = Math.max(10, (f.h / 100) * view.h * 0.62) + 'px';
+  // Text size from the box's height, but never bigger than a line of the book's own text, so a tall
+  // box (several lines to write in) gets normal-sized writing that wraps instead of giant letters.
+  const fieldPx = (f.h / 100) * view.h;
+  const fontPx = Math.max(10, Math.min(fieldPx * 0.62, view.w * 0.022));
+  box.style.fontSize = fontPx + 'px';
+  const multi = fieldPx > fontPx * 2.4 && f.kind !== 'tick' && f.kind !== 'circle';
+  if (multi) box.classList.add('multi');
   if (fieldEdit && fieldEdit.h === h) {
     box.innerHTML = `<span class="ftext">${escapeHtml(f.text || '')}</span><button class="fdel" title="Delete this box">${icon('close')}</button><i class="fresize"></i>`;
     box.querySelector('.fdel').addEventListener('pointerdown', (e) => { e.stopPropagation(); });
@@ -292,14 +298,30 @@ function makeField(view, h, f, i) {
     box.addEventListener('pointerdown', (e) => startFieldDrag(e, view, h, f, e.target.classList.contains('fresize')));
     return box;
   }
-  if (f.kind === 'tick' || f.kind === 'circle') return markField(box, f);
+  if (f.kind === 'tick' || f.kind === 'circle') {
+    box._siblings = () => h.fields || [];
+    // The ring goes a little outside the word, so the circle goes around it instead of over it.
+    // A long, thin choice (a whole sentence to pick) gets a rounded ring instead of an oval.
+    const pxW = (f.w / 100) * view.w;
+    if (f.kind === 'circle') {
+      const pad = Math.max(3, Math.min(fieldPx * 0.45, 10));
+      if (pxW > fieldPx * 4) box.classList.add('wide');
+      box.style.borderWidth = Math.max(1.5, Math.min(3, (fieldPx + pad * 2) * 0.12)) + 'px';
+      box.style.top = `calc(${f.y}% - ${pad}px)`;
+      box.style.height = `calc(${f.h}% + ${pad * 2}px)`;
+      box.style.left = `calc(${f.x}% - ${pad}px)`;
+      box.style.width = `calc(${f.w}% + ${pad * 2}px)`;
+    }
+    return markField(box, f);
+  }
   if (f._shown && f.text) {
     box.innerHTML = `<span class="ftext">${escapeHtml(f.text || '')}</span>`;
     box.title = 'Tap to hide the answer';
     box.addEventListener('click', (e) => { e.stopPropagation(); f._shown = false; refreshLayers(); });
+    if (!multi) fitText(box);
     return box;
   }
-  const input = document.createElement('input');
+  const input = document.createElement(multi ? 'textarea' : 'input');
   input.value = f._typed || '';
   input.setAttribute('aria-label', `Answer ${i + 1}`);
   input.autocomplete = 'off';
@@ -310,7 +332,7 @@ function makeField(view, h, f, i) {
   input.addEventListener('pointerdown', (e) => e.stopPropagation());
   // Some smartboards only bring up the on-screen keyboard after a real focus from a tap.
   input.addEventListener('pointerup', () => { if (document.activeElement !== input) input.focus({ preventScroll: true }); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !(multi && e.shiftKey)) { e.preventDefault(); input.blur(); } });
   box.appendChild(input);
   if (!h.locked && f.text) {
     const eye = document.createElement('button');
@@ -322,6 +344,19 @@ function makeField(view, h, f, i) {
     box.appendChild(eye);
   }
   return box;
+}
+
+// A shown answer longer than its one-line box: smaller letters (down to about half size), then a
+// second line that may spill over the page a little, rather than cutting the answer off with "...".
+function fitText(box) {
+  requestAnimationFrame(() => {
+    const t = box.querySelector('.ftext');
+    if (!t || !box.isConnected || t.scrollWidth <= t.clientWidth + 1) return;
+    const base = parseFloat(box.style.fontSize) || 14;
+    const scale = Math.max(0.55, t.clientWidth / t.scrollWidth);
+    box.style.fontSize = Math.max(9, base * scale) + 'px';
+    if (t.scrollWidth > t.clientWidth + 1) box.classList.add('spill');
+  });
 }
 
 // Matching activities: red lines joining each pair of dots, drawn when the answers are shown.
@@ -357,7 +392,11 @@ function markField(box, f) {
     e.stopPropagation();
     if (showing) { f._shown = false; refreshLayers(); return; }
     if (f.kind === 'tick') f._typed = { '': '✓', '✓': '✗' }[f._typed || ''] || '';
-    else f._typed = f._typed ? '' : '1';
+    else {
+      f._typed = f._typed ? '' : '1';
+      // Choices in the same group (like True / False): circling one takes the circle off the others.
+      if (f._typed && f.group && box._siblings) box._siblings().forEach((o) => { if (o !== f && o.group === f.group) o._typed = ''; });
+    }
     f._shown = false;
     refreshLayers();
   });

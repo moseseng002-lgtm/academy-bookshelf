@@ -230,6 +230,14 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .afield.shown { border-style: solid; border-color: transparent; border-bottom-color: #1e66f5; background: rgba(255,255,255,.6); cursor: pointer; }
 .afield .ftext { flex: 1; padding: 0 .2em; font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--font); color: #d0182b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reader.drawing .afield { pointer-events: none; }
+/* Tall boxes (several lines to write in): normal-sized writing that wraps */
+.afield .feye { height: min(100%, 1.7em); }
+.afield.multi { align-items: flex-start; }
+.afield textarea { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--font); color: #1d2a44; padding: .15em .25em; outline: none; resize: none; line-height: 1.35; user-select: text; -webkit-user-select: text; }
+.afield.multi .ftext { white-space: pre-wrap; overflow: auto; line-height: 1.35; padding: .15em .25em; align-self: stretch; }
+/* A long answer in a one-line box: smaller letters, then wrapping over the edge with a white backing */
+.afield.spill { overflow: visible; z-index: 2; }
+.afield.spill .ftext { white-space: normal; overflow: visible; line-height: 1.15; background: rgba(255,255,255,.92); border-radius: 3px; }
 /* Matching lines */
 .match-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .match-lines line { stroke: #d0182b; stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linecap: round; }
@@ -238,7 +246,8 @@ svg.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-w
 .afield.tick .ftext { flex: none; padding: 0; font-family: var(--font); font-weight: 800; text-align: center; overflow: visible; }
 .afield.tick .ftext.mine { color: #1d2a44; }
 .afield.circle { background: transparent; border: 1.5px solid rgba(30,102,245,.18); border-radius: 50%; cursor: pointer; }
-.afield.circle.circled { border: 3px solid #1d2a44; }
+.afield.circle.circled { border-style: solid; border-color: #1d2a44; }
+.afield.circle.wide { border-radius: 999px; }
 .afield.circle.circled.answer-mark { border-color: #d0182b; }
 .afield.editing { border: 2px dashed #ffb300; background: rgba(255,225,77,.25); cursor: move; touch-action: none; }
 .afield.editing.selected { border-style: solid; box-shadow: 0 0 0 3px rgba(255,179,0,.5); }
