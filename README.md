@@ -665,11 +665,14 @@ to use the Student Book's unit names.
 
 `tools/import-mli.js` brings the books of Claudi's Digital Bookshelf into the bookshelf, with their sound buttons,
 read-along videos, web links and answers. Unzip `MLI_Digital_Bookshelf.zip` (and `MLI_Starter_Videos.zip` for Moses
-Starter English), then run:
+Starter English) next to the bookshelf folder. Then, in the `academy-bookshelf` folder (it is in the
+`academy-bookshelf.zip` download too), run:
 
 ```
-node tools/import-mli.js MLI_Digital_Bookshelf LIBRARY_FOLDER --videos MLI_Starter_Videos
+node tools/import-mli.js ../MLI_Digital_Bookshelf LIBRARY_FOLDER --videos ../MLI_Starter_Videos
 ```
+
+`LIBRARY_FOLDER` is the folder with your books (the `LIBRARY_DIR` setting). Then refresh the bookshelf.
 
 - Each book becomes a folder named `mli-<book>` (for example `mli-giil-sb`) with `book.pdf` (the page pictures, at full
   quality), `cover.jpg`, `book.json` and only the audio and video files that book uses.
