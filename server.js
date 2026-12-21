@@ -1286,6 +1286,30 @@ app.use(
 // PDF.js (the PDF reader engine), served from our own server so it works offline.
 const pdfjsDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
 // Draws the student link's QR code in the browser.
+// The Android app for the smartboards (see android/ and the "Get the app" page, /get-app).
+// Anyone on the network may download it: it holds no books and no passwords.
+const APPS_DIR = path.join(__dirname, 'apps');
+const REPO = (() => {
+  const url = String((require('./package.json').repository || {}).url || '');
+  const m = url.match(/github\.com[/:]([^/]+\/[^/.]+)/);
+  return m ? m[1] : null;
+})();
+app.get('/api/apps', (req, res) => {
+  const has = (name) => fs.existsSync(path.join(APPS_DIR, name));
+  res.json({
+    android: has('academy-bookshelf.apk') ? '/apps/academy-bookshelf.apk' : null,
+    androidOnline: REPO ? `https://github.com/${REPO}/releases/latest/download/academy-bookshelf.apk` : null,
+  });
+});
+app.use('/apps', express.static(APPS_DIR, {
+  index: false,
+  fallthrough: false,
+  setHeaders: (res, file) => {
+    res.setHeader('Cache-Control', NO_CACHE);
+    if (file.endsWith('.apk')) res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  },
+}));
+
 app.get('/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator'), { maxAge: '7d' }));
 app.use('/vendor/pdfjs', express.static(path.join(pdfjsDir, 'legacy', 'build'), { maxAge: '7d' }));
 app.use('/vendor/pdfjs/cmaps', express.static(path.join(pdfjsDir, 'cmaps'), { maxAge: '7d' }));
@@ -1517,7 +1541,10 @@ app.use((err, req, res, next) => {
   res.status(500).send('Something went wrong');
 });
 
-if (require.main === module) {
+// Starts listening. Run directly (node server.js) or from the Windows app (desktop/launcher.js),
+// which passes onListening to open the browser and onFatal to keep its window open on errors.
+function startBookshelf({ onListening, onFatal } = {}) {
+  const fatal = onFatal || (() => process.exit(1));
   if (!fs.existsSync(LIBRARY_DIR)) {
     console.warn(`[bookshelf] The library folder ${LIBRARY_DIR} does not exist yet.`);
   }
@@ -1531,6 +1558,7 @@ if (require.main === module) {
     } else {
       console.log('[bookshelf] This computer has no network address yet. Check its network cable or Wi-Fi.');
     }
+    if (onListening) onListening({ port: PORT, ips });
   });
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
@@ -1539,8 +1567,12 @@ if (require.main === module) {
     } else {
       console.error(`[bookshelf] Could not start: ${err.message}`);
     }
-    process.exit(1);
+    fatal(err);
   });
+  return server;
 }
 
+if (require.main === module) startBookshelf();
+
 module.exports = app;
+module.exports.startBookshelf = startBookshelf;

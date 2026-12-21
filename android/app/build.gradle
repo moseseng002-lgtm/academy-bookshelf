@@ -1,0 +1,47 @@
+// The Android app for the smartboards: a full-screen window onto the bookshelf on the NAS (or PC).
+// It has no books of its own, so a new bookshelf version never needs a new app.
+// Built by the release build: gradle -p android assembleRelease
+plugins {
+    id 'com.android.application'
+}
+
+// Signing: with the ANDROID_KEYSTORE_* settings (GitHub secrets in the release build), every build is
+// signed with the same key, so a newer app installs over an older one. Without them, the build is
+// signed with this computer's test key.
+def keystoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
+
+android {
+    namespace 'com.academy.bookshelf'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.academy.bookshelf'
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('APP_VERSION_CODE') ?: '1') as int)
+        versionName(System.getenv('APP_VERSION_NAME') ?: '1.0')
+    }
+
+    signingConfigs {
+        if (keystoreFile) {
+            release {
+                storeFile file(keystoreFile)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: 'bookshelf'
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystoreFile ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

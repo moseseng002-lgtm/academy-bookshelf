@@ -1,5 +1,7 @@
-# Builds the app into a container image and publishes it to GitHub Packages,
-# so the Synology NAS can download it. Runs on every change to the main branch.
+# Builds the bookshelf and its apps, and publishes them when a change reaches the main branch:
+# - the container image for the Synology NAS (GitHub Packages),
+# - the Android app for the smartboards (academy-bookshelf.apk, also inside the image and the zip),
+# - the Windows app ("Academy Bookshelf.exe", inside academy-bookshelf.zip).
 name: Build container image
 
 on:
@@ -14,7 +16,40 @@ permissions:
   packages: write
 
 jobs:
+  # The Android app for the smartboards (android/).
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build the app
+        env:
+          # Optional secrets: with them, every version of the app is signed with the same key,
+          # so a newer app installs over an older one. See README, "The Android app".
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/bookshelf.keystore"
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/bookshelf.keystore"
+          fi
+          export APP_VERSION_NAME="1.0.$APP_VERSION_CODE"
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk academy-bookshelf.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-app
+          path: academy-bookshelf.apk
+
   test-and-build:
+    needs: android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +59,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # The Android app goes into the image, so the NAS offers it on the "Get the app" page.
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-app
+          path: apps
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Packages
@@ -43,10 +83,49 @@ jobs:
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ github.sha }}
 
+  # The Windows app: Node.js for Windows with desktop/launcher.js built in (tools/build-desktop.js).
+  windows-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build Academy Bookshelf.exe
+        run: |
+          # The same Node version as the one building it.
+          curl -sSfL -o "$RUNNER_TEMP/node.exe" "https://nodejs.org/dist/$(node -p process.version)/win-x64/node.exe"
+          node tools/build-desktop.js "$RUNNER_TEMP/node.exe" "out/Academy Bookshelf.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: out/Academy Bookshelf.exe
+
+  # Starts the Windows app on a real Windows machine, and checks that it updates itself.
+  windows-check:
+    needs: windows-app
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --omit=optional
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-app
+          path: out
+      - name: Start it, and update it
+        shell: pwsh
+        run: ./tools/test-windows-app.ps1 -Exe "out/Academy Bookshelf.exe"
+
   # A ready-to-run zip for a Windows PC or a NAS without Container Manager.
   # Published as the "latest" release: https://github.com/<owner>/<repo>/releases/latest
+  # The Windows app and the NAS start script check this release to update themselves.
   zip:
-    needs: test-and-build
+    needs: [test-and-build, windows-check]
     if: github.event_name == 'push' && github.ref == 'refs/heads/moses'
     runs-on: ubuntu-latest
     permissions:
@@ -57,20 +136,32 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --omit=dev --omit=optional
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-app
+          path: apps
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-app
+          path: out/app
       - name: Make the zip
         run: |
           mkdir -p out/academy-bookshelf
-          cp -r server.js package.json package-lock.json public sample-library node_modules \
+          cp -r server.js package.json package-lock.json public sample-library node_modules apps desktop \
                 settings.example.json start-bookshelf.bat start-bookshelf.sh README.md out/academy-bookshelf/
+          cp "out/app/Academy Bookshelf.exe" out/academy-bookshelf/
           # The importer for Claudi's Digital Bookshelf books, so it can be run on the academy PC
           mkdir -p out/academy-bookshelf/tools && cp tools/import-mli.js out/academy-bookshelf/tools/
+          # Which version this is: the Windows app and the NAS start script compare it with the latest release.
+          printf '{"repo":"%s","commit":"%s","built":"%s"}\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
+            "$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')" > out/academy-bookshelf/version.json
           cd out && zip -qr academy-bookshelf.zip academy-bookshelf
       - name: Publish as the latest release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest out/academy-bookshelf.zip \
+          gh release create latest out/academy-bookshelf.zip apps/academy-bookshelf.apk \
             --title "Academy Bookshelf (latest)" \
-            --notes "Download academy-bookshelf.zip to run the bookshelf on a Windows PC or a NAS without Container Manager. See the README." \
+            --notes "academy-bookshelf.zip: the bookshelf with the Windows app (Academy Bookshelf.exe), for a Windows PC or a NAS without Container Manager. academy-bookshelf.apk: the Android app for the smartboards. See the README." \
             --target "$GITHUB_SHA"

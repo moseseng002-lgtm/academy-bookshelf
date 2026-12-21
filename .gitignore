@@ -5,3 +5,12 @@ library/
 *.log
 settings.json
 __pycache__/
+
+# Built by the release build (see .github/workflows/docker.yml)
+apps/*.apk
+*.exe
+out/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

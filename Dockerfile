@@ -23,6 +23,8 @@ COPY --from=deps /app/node_modules ./node_modules
 
 COPY server.js ./
 COPY public ./public
+# The Android app for the smartboards, when the release build has put it here (see the "Get the app" page).
+COPY apps ./apps
 # The sample book is copied in so you can try the app before adding your own books.
 COPY sample-library /library
 

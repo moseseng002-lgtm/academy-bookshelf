@@ -481,3 +481,13 @@ test('the student link tells teachers this computer\'s network addresses', async
   for (const ip of body.lan) assert.match(ip, /^\d+\.\d+\.\d+\.\d+$/);
   assert.ok(!body.lan.includes('127.0.0.1'));
 });
+
+test('the Get the app page and the app download need no login', async () => {
+  assert.strictEqual((await fetch(base + '/get-app')).status, 200);
+  const manifest = await fetch(base + '/manifest.webmanifest');
+  assert.strictEqual(manifest.status, 200);
+  assert.strictEqual((await manifest.json()).name, 'Academy Bookshelf');
+  const apps = await (await fetch(base + '/api/apps')).json();
+  assert.match(apps.androidOnline, /^https:\/\/github\.com\/moseseng002-lgtm\/academy-bookshelf\/releases\/latest\/download\/academy-bookshelf\.apk$/);
+  if (!apps.android) assert.strictEqual((await fetch(base + '/apps/academy-bookshelf.apk')).status, 404);
+});
