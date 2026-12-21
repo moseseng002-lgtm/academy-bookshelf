@@ -93,3 +93,25 @@ test('importAll makes a book folder with a PDF, cover, media and book.json', () 
   M.importAll({ src, library, log: () => {} });
   assert.ok(!fs.existsSync(path.join(dir, 'old.txt')));
 });
+
+test('a track the page prints but Claudi gave no button gets one in the margin', () => {
+  const book = {
+    media: [[], [{ au: 'audio/Track_11_Numbers.mp3' }]],
+    text: ['Cover 03 Bolt Says 1', 'Listen 11 Play Bolt Says! 03 Bolt says: jump! 2', 'Words 3'],
+  };
+  const hotspots = [{ page: 2, x: 95, y: 6, type: 'audio', file: 'audio/Track_11_Numbers.mp3' }];
+  const tracks = [
+    { id: '03', title: 'Bolt Says', au: 'audio/Track_03_Bolt_Says.mp3', vi: 'video/Track_03_Bolt_Says.mp4' },
+    { id: '11', title: 'Numbers', au: 'audio/Track_11_Numbers.mp3' },
+    { id: '3', title: 'Words', au: 'audio/Track_3_Words.mp3' }, // the "3" at the foot of page 3 is its page number
+  ];
+  const media = (kind, rel) => (kind === 'audio' ? 'audio/' : 'video/') + rel.split('/').pop();
+  // used elsewhere in the course: no button
+  assert.strictEqual(M.addPrintedTracks(book, [...hotspots], tracks, media, new Set(['audio/Track_03_Bolt_Says.mp3'])), 0);
+  const added = M.addPrintedTracks(book, hotspots, tracks, media);
+  assert.strictEqual(added, 2); // page 1 and page 2 both print "03" and "Bolt Says"
+  assert.deepStrictEqual(hotspots.find((h) => h.page === 2 && h.label === '03'),
+    { page: 2, x: 95, y: 11, type: 'audio', file: 'audio/Track_03_Bolt_Says.mp3', video: 'video/Track_03_Bolt_Says.mp4', label: '03', title: 'Bolt Says' });
+  // A book with no tracks per page (a Workbook) gets none
+  assert.strictEqual(M.addPrintedTracks({ media: [[], []], text: book.text }, [], tracks, media), 0);
+});
