@@ -12,7 +12,8 @@
 //                  circle) and matching lines, plus the answer-key and quiz pop-ups as answer buttons
 //   audio/, video/  only the files the book uses. Read-along videos go in video/read-along (not listed on the
 //                Videos page); the Moses Starter English videos go in video/ so they are listed on the Videos page.
-// Course audio and videos that no page uses go to _resources/audio/<course> and _resources/videos/<course>.
+// Course audio and videos that no page uses go to _resources/audio/<course> and _resources/videos/<course>;
+// listening tests go to _resources/tests/<course> (the Tests page, teachers only).
 //
 // Running it again replaces those book folders (teachers' own button changes in them are lost), so it can be
 // run whenever Claudi sends new versions. Nothing else in the library is touched.
@@ -181,6 +182,37 @@ function convertPages(book, { trackTitle = () => '', media }) {
   return { hotspots, report };
 }
 
+/**
+ * Moses Starter English: a course track that Claudi's data puts on no page, though the page prints its
+ * number and name (e.g. "03" and "Bolt Says" on page 9), gets a sound button in that page's margin column.
+ */
+function addPrintedTracks(book, hotspots, tracks, media, usedInCourse = new Set()) {
+  // Only books that have tracks per page (the Student Book), and only tracks no page of the course uses
+  if (!Array.isArray(book.media) || !book.media.some((m) => Array.isArray(m) && m.length) || !Array.isArray(book.text)) return 0;
+  const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const usedNames = new Set(hotspots.filter((h) => h.file).map((h) => path.basename(h.file)));
+  let added = 0;
+  for (const t of tracks) {
+    if (!t || typeof t.au !== 'string' || usedInCourse.has(t.au) || usedNames.has(path.basename(t.au))) continue;
+    const num = String(t.id || (path.basename(t.au).match(/(\d{2,3})/) || [])[1] || '');
+    const title = norm(t.title);
+    if (!num || !title) continue;
+    book.text.forEach((text, i) => {
+      const page = i + 1;
+      const words = String(text || '').split(/\s+/);
+      // The printed track number, not the page number at the foot of the page
+      if (!words.filter((w, k) => w === num && !(k === words.length - 1 && Number(w) === page)).length || !norm(text).includes(title)) return;
+      const file = media('audio', t.au);
+      if (!file) return;
+      const video = t.vi ? media('page-video', t.vi) : null;
+      const column = hotspots.filter((h) => h.page === page && h.type === 'audio' && h.x === 95).length;
+      hotspots.push({ page, x: 95, y: round(6 + column * 5), type: 'audio', file, ...(video ? { video } : {}), label: num, title: String(t.title) });
+      added++;
+    });
+  }
+  return added;
+}
+
 /** book.json settings for one of Claudi's books. */
 function bookJson(course, book, hotspots, companion) {
   const level = (String(course.subtitle || '').match(/Oxford Discover [\d–-]+|Starter/i) || [''])[0].replace(/^Oxford Discover/i, 'OD');
@@ -249,6 +281,7 @@ function importAll({ src, library, videos, only, prefix = 'mli-', log = console.
         return to;
       };
       const { hotspots, report } = convertPages(book, { trackTitle, media });
+      report.audio += addPrintedTracks(book, hotspots, tracks, media, used);
       const imgDir = path.join(base, book.img || `books/${id.split('-').pop()}/`);
       const pages = [];
       for (let p = 1; p <= book.count; p++) {
@@ -265,16 +298,21 @@ function importAll({ src, library, videos, only, prefix = 'mli-', log = console.
     }
     // Course audio and videos that no page uses (tests, extra videos, hooks) go to the Audio and Videos pages.
     const extra = [];
+    const testFiles = new Set(); // listening tests go to the Tests page (teachers only), not the Audio page
     const media = course.media || {};
-    for (const list of Object.values(media)) {
+    for (const [kind, list] of Object.entries(media)) {
       for (const t of Array.isArray(list) ? list : []) {
-        for (const rel of [t && t.au, t && t.vi, t && t.file].filter((x) => typeof x === 'string')) if (!used.has(rel)) extra.push(rel);
+        for (const rel of [t && t.au, t && t.vi, t && t.file].filter((x) => typeof x === 'string')) {
+          if (used.has(rel)) continue;
+          extra.push(rel);
+          if (kind === 'tests') testFiles.add(rel);
+        }
       }
     }
     for (const rel of [...new Set(extra)]) {
       const from = findSource(rel);
       if (!from) continue;
-      const area = /\.mp3$|\.m4a$|\.wav$/i.test(rel) ? 'audio' : 'videos';
+      const area = testFiles.has(rel) ? 'tests' : /\.mp3$|\.m4a$|\.wav$/i.test(rel) ? 'audio' : 'videos';
       // Moses Starter English: keep all its videos together, in the first book's video folder.
       if (area === 'videos' && course.id === 'mse' && bookIds.length) copyFile(from, path.join(library, prefix + bookIds[0], 'video', path.basename(rel)));
       else copyFile(from, path.join(library, '_resources', area, String(course.title).replace(/[\\/:*?"<>|]/g, '-'), path.basename(rel)));
@@ -284,7 +322,7 @@ function importAll({ src, library, videos, only, prefix = 'mli-', log = console.
   return done;
 }
 
-module.exports = { jpegInfo, writeImagePdf, convertPages, bookJson, importAll, readLibrary, readBook };
+module.exports = { jpegInfo, writeImagePdf, convertPages, addPrintedTracks, bookJson, importAll, readLibrary, readBook };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
