@@ -23,7 +23,7 @@ try { isSea = require('node:sea').isSea(); } catch { /* older Node: not a built 
 const EXE_NAME = 'Academy Bookshelf.exe';
 const ZIP_FOLDER = 'academy-bookshelf'; // the top folder inside academy-bookshelf.zip
 // Never overwritten by an update: the school's own settings, data and books.
-const KEEP = new Set(['settings.json', 'data', 'library', 'bookshelf.log']);
+const KEEP = new Set(['settings.json', 'data', 'library', 'bookshelf.log', 'bookshelf-app.log']);
 
 function appFolder() {
   // As the .exe: the folder the .exe is in. As node desktop/launcher.js: the repository.
@@ -152,9 +152,33 @@ function applyUpdate(newDir, appDir, exeName = EXE_NAME) {
   }
 }
 
-function removeLeftovers(appDir) {
-  fs.rmSync(path.join(appDir, EXE_NAME + '.old'), { force: true });
-  fs.rmSync(path.join(appDir, '#update'), { recursive: true, force: true });
+// Tidies up after an update. Just after one, the old .exe may still be closing (Windows can't
+// delete a running .exe), so this tries for a few seconds and otherwise leaves it for next time.
+async function removeLeftovers(appDir) {
+  for (let i = 0; i < 10; i++) {
+    try {
+      fs.rmSync(path.join(appDir, EXE_NAME + '.old'), { force: true });
+      fs.rmSync(path.join(appDir, '#update'), { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
+// As the .exe, everything it says also goes in bookshelf-app.log, so a problem can be looked at
+// after the window is closed.
+function keepLog(appDir) {
+  const file = path.join(appDir, 'bookshelf-app.log');
+  try { if (fs.statSync(file).size > 5e6) fs.renameSync(file, file + '.1'); } catch { /* no log yet */ }
+  for (const name of ['log', 'warn', 'error']) {
+    const original = console[name].bind(console);
+    console[name] = (...args) => {
+      original(...args);
+      // Written at once (not buffered), so nothing is lost when the app stops.
+      try { fs.appendFileSync(file, `${new Date().toISOString()} ${args.map(String).join(' ')}\n`); } catch { /* the log is only a help */ }
+    };
+  }
 }
 
 // Returns true when the app was updated and a new window was started, so this one should stop.
@@ -249,13 +273,14 @@ async function main() {
   process.title = 'Academy Bookshelf';
   const appDir = appFolder();
   process.chdir(appDir);
+  if (isSea) keepLog(appDir);
   process.on('uncaughtException', (err) => stopWithError([`Something went wrong: ${err.stack || err.message}`]));
 
   const version = readJson(path.join(appDir, 'version.json'));
   say('Academy Bookshelf' + (version && version.built ? ` (version of ${version.built})` : ''));
   say('Keep this window open while classes use the bookshelf. Close it to stop the bookshelf.');
   say();
-  removeLeftovers(appDir);
+  await removeLeftovers(appDir);
 
   if (!fs.existsSync(path.join(appDir, 'server.js')) || !fs.existsSync(path.join(appDir, 'node_modules'))) {
     await stopWithError([
@@ -279,4 +304,4 @@ async function main() {
 
 module.exports = { needsUpdate, applyUpdate, unzip, latestRelease, KEEP, EXE_NAME };
 
-if (require.main === module || isSea) main();
+if (require.main === module || isSea) main().catch((err) => stopWithError([`Something went wrong: ${err.stack || err.message}`]));

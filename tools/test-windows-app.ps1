@@ -48,9 +48,9 @@ $http = Start-Process -FilePath python -ArgumentList '-m', 'http.server', '18999
 Start-Sleep -Seconds 2
 $env:BOOKSHELF_UPDATE_API = 'http://127.0.0.1:18999/api.json'
 $p = Start-Process -FilePath (Join-Path $app 'Academy Bookshelf.exe') -WorkingDirectory $app -PassThru -RedirectStandardOutput (Join-Path $work 'run2.log') -RedirectStandardError (Join-Path $work 'run2.err')
-$ok = Wait-Healthy 18080 120
+$ok = Wait-Healthy 18080 90
 Get-Content (Join-Path $work 'run2.log')
-if (-not $ok) { Get-Content (Join-Path $work 'run2.err'); throw 'The app did not come back after updating.' }
+if (-not $ok) { Get-Content (Join-Path $work 'run2.err'); Get-Content (Join-Path $app 'bookshelf-app.log') -ErrorAction SilentlyContinue; throw 'The app did not come back after updating.' }
 $version = Get-Content (Join-Path $app 'version.json') | ConvertFrom-Json
 if ($version.commit -ne 'new') { throw 'The app was not updated.' }
 if (-not (Test-Path (Join-Path $app 'public\update-check.txt'))) { throw 'The new files were not copied in.' }
