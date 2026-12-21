@@ -27,6 +27,7 @@ web browser. Nothing is put on the internet, unless you choose to run it on [an 
 - Move the toolbar to the bottom, left or right of the screen, so it is easy to reach.
 - A teacher password, and an optional student password that never shows answers.
 - A student link (and QR code) that lets students play the books' audio and videos with no password, but never see the books or answers.
+- An Android app for the smartboards (Nexo and others) that opens the bookshelf full screen from its own icon, and a Windows app for a PC, so no browser setup is needed. Both stay up to date by themselves.
 
 ---
 
@@ -51,7 +52,7 @@ You do this once. There are four ways to run the bookshelf. Pick the first one t
 | --- | --- | --- |
 | **A. Container Manager on the NAS** (below) | A NAS **administrator** account, and a NAS model that offers Container Manager | The easiest to keep running and update. |
 | **B. Node.js on the NAS** ([steps](#option-b-nodejs-on-the-nas)) | A NAS **administrator** account. Works on most models, including ones without Container Manager | A few more steps, but it still runs by itself on the NAS. |
-| **C. A Windows PC at the academy** ([steps](#option-c-a-windows-pc-at-the-academy)) | A Windows PC that stays on during classes. **No NAS administrator needed** | The books still live on the NAS. The PC just shows them to the smartboards. |
+| **C. A Windows PC at the academy** ([steps](#option-c-a-windows-pc-at-the-academy)) | A Windows PC that stays on during classes. **No NAS administrator needed** | The Windows app: double-click **Academy Bookshelf.exe**, nothing to install. The books still live on the NAS. The PC just shows them to the smartboards. |
 | **D. An online server** ([steps](#option-d-an-online-server)) | A free Oracle Cloud account | Works from **every building and from home**, with a secure https address and the same logins. Free. The books live on the server. |
 
 **Can't find Container Manager?** There are two usual reasons:
@@ -118,6 +119,27 @@ To find the NAS address, open **Control Panel > Network > Network Interface** an
 Ask whoever looks after the academy's network to give the NAS a **fixed IP address** (also called a
 DHCP reservation), so this address never changes.
 
+#### Step 5: Let it update itself every night
+
+This makes the NAS fetch the newest version of the bookshelf each night, so you never have to.
+
+1. Open **Control Panel > Task Scheduler > Create > Scheduled Task > User-defined script**.
+2. **General** tab: Task name `Update Academy Bookshelf`, User **root**, and tick **Enabled**.
+3. **Schedule** tab: **Run on the following days**: Daily. **Time**: 03:00 (any time when nobody teaches).
+4. **Task Settings** tab: in **Run command**, paste:
+
+   ```sh
+   cd /volume1/docker/academy-bookshelf && docker-compose pull && docker-compose up -d && docker image prune -f
+   ```
+
+   (If your **docker** folder is on another volume, change `volume1`.)
+5. Click **OK**. To try it now, select the task and click **Run**. The bookshelf is gone for about a
+   minute while it restarts, and nothing else changes: books, passwords and teachers are kept.
+
+#### Step 6: Put the app on the smartboards
+
+See [The Android app](#the-android-app-for-smartboards) below.
+
 ### Option B: Node.js on the NAS
 
 This needs a NAS **administrator** account. It runs the same app without Container Manager.
@@ -141,6 +163,10 @@ This needs a NAS **administrator** account. It runs the same app without Contain
 
 If it doesn't open, look at `bookshelf/app/bookshelf.log` in File Station. It says what went wrong.
 
+Each time it starts (for example when the NAS restarts), it checks for a new version of the bookshelf and updates
+itself first. Your `settings.json` is kept. To get a new version straight away, select the task and click **Run**
+after stopping the running one (or restart the NAS).
+
 ### Option C: A Windows PC at the academy
 
 This needs **no NAS administrator**. A Windows PC runs the app, and the app reads the books from a folder on the NAS.
@@ -152,30 +178,39 @@ The PC must be switched on during classes, and the smartboards must be on the sa
    NAS's name or address (for example `\\192.168.0.20`), and press Enter. Log in with your NAS account and tick
    **Remember my credentials**. Open your `library` folder and copy its address from the address bar, for example
    `\\192.168.0.20\teachers\library`.
-3. **Install Node.js.** Go to [nodejs.org](https://nodejs.org/), download the **LTS** version for Windows, and install it
-   (click Next until it is finished).
-4. **Get the app.** Download
+3. **Get the app.** Download
    [academy-bookshelf.zip](https://github.com/moseseng002-lgtm/academy-bookshelf/releases/latest/download/academy-bookshelf.zip),
    right-click it, choose **Extract All**, and extract it to `C:\`. You now have a folder `C:\academy-bookshelf`.
-5. **Start it and fill in the settings.** Double-click **start-bookshelf.bat** in that folder. The first time, it opens
-   your settings in Notepad. Change:
-   - `TEACHER_PASSWORD`: the password teachers will type.
-   - `STUDENT_PASSWORD`: leave it as `""`, or fill it in for a second password that never shows answers.
-   - `SESSION_SECRET`: any long jumble of letters and numbers.
-   - `LIBRARY_DIR`: the folder address from step 2, written with **forward slashes**. For example,
-     `\\192.168.0.20\teachers\library` becomes `"//192.168.0.20/teachers/library"`.
+   Nothing else needs installing: the Windows app has everything it needs inside.
+4. **Start it and fill in the settings.** Double-click **Academy Bookshelf** (`Academy Bookshelf.exe`) in that folder.
+   - If Windows says **Windows protected your PC**, click **More info**, then **Run anyway**. Windows says this
+     about apps that aren't from a big company. It only asks the first time.
+   - The first time, it opens your settings in Notepad. Change:
+     - `TEACHER_PASSWORD`: the password teachers will type.
+     - `STUDENT_PASSWORD`: leave it as `""`, or fill it in for a second password that never shows answers.
+     - `SESSION_SECRET`: any long jumble of letters and numbers.
+     - `LIBRARY_DIR`: the folder address from step 2, written with **forward slashes**. For example,
+       `\\192.168.0.20\teachers\library` becomes `"//192.168.0.20/teachers/library"`.
 
-   Save, close Notepad, and double-click **start-bookshelf.bat** again. A black window opens and says the bookshelf is running.
-   Leave it open. Closing it stops the bookshelf.
-6. **Allow it through the firewall.** Windows asks whether to allow Node.js on networks. Tick **Private networks** and click **Allow**.
+   Save and close Notepad. The bookshelf starts and opens in your web browser. A black window stays open and
+   shows the bookshelf's address. Leave it open (you can minimise it). Closing it stops the bookshelf.
+5. **Allow it through the firewall.** Windows asks whether to allow Academy Bookshelf on networks. Tick **Private networks** and click **Allow**.
    Then open **Settings > Network & internet**, click the academy's network, and check it is set to **Private**. If it says
    **Public**, the smartboards cannot reach the PC (see [If something does not work](#7-if-something-does-not-work)).
-7. **Find the PC's address.** The black window shows it, for example `http://192.168.0.35:8080`. Open that on a smartboard.
+6. **Find the PC's address.** The black window shows it, for example `http://192.168.0.35:8080`. Open that on a smartboard,
+   or put [the Android app](#the-android-app-for-smartboards) on the smartboards.
    (You can also press the Windows key, type `cmd`, press Enter, type `ipconfig` and look for **IPv4 Address**.)
    On the PC itself, `http://localhost:8080` also works, and its Student link still shows the address phones need.
-8. **Make it start every morning.** Press **Windows key + R**, type `shell:startup`, and press Enter. A folder opens. Right-click
-   **start-bookshelf.bat**, choose **Show more options > Create shortcut**, and move the shortcut into that folder.
+7. **Make it start every morning.** Press **Windows key + R**, type `shell:startup`, and press Enter. A folder opens. Right-click
+   **Academy Bookshelf**, choose **Show more options > Create shortcut**, and move the shortcut into that folder.
    Then, in **Settings > System > Power**, set the PC never to sleep while plugged in.
+
+**Updates are automatic.** Each time the app starts, it checks for a new version. If there is one, it asks
+"Update now?" and says yes by itself after 15 seconds, downloads it, and starts again. Your settings, teachers and
+books are kept. To skip updates, add `"AUTO_UPDATE": false` to `settings.json`, and to stop it opening the browser,
+add `"OPEN_BROWSER": false`.
+
+(Older copies started with **start-bookshelf.bat**, which needs Node.js installed. It still works, but the app is easier.)
 
 Ask whoever looks after the network to give this PC a **fixed IP address**, so the smartboard bookmark keeps working.
 
@@ -335,8 +370,29 @@ also for everyone who already used them. **Turn off** closes it for students com
 
 1. Open the smartboard's web browser (Chrome works best) and go to the address from step 4, such as `http://192.168.0.20:8080`.
 2. Type the teacher password. You stay logged in on that smartboard for 30 days.
-3. Save it as a bookmark, or **Add to home screen**, so it is one tap away.
+3. Save it as a bookmark, or **Add to home screen**, so it is one tap away. Or better, install the Android app (below).
 4. In a book, tap **Full** in the toolbar for full screen.
+
+### The Android app for smartboards
+
+Nexo and other Android smartboards can have the bookshelf as an app: a bookshelf icon that opens it full screen,
+with no address bar. The app shows the bookshelf from the NAS (or PC), so when the bookshelf gets a new version,
+the app shows it straight away. There is nothing to update on each smartboard.
+
+Teachers can install it themselves, on each smartboard:
+
+1. Open the bookshelf in the smartboard's browser and tap **Get the app** (on the login page, or in the **Menu**).
+   The page is at `http://<bookshelf address>/get-app`, for example `http://192.168.0.20:8080/get-app`.
+2. Tap **Download the app**, open the downloaded file, and tap **Install**. If the smartboard asks, allow the browser
+   to install apps, then go back and tap **Install** again.
+3. Tap **Connect the app** on the same page. The app opens and connects to this bookshelf. (Or open the app and
+   type the address the page shows.)
+
+In the app, the smartboard's **Back** button goes back a page. On the bookshelf's first page, it offers
+**Change the bookshelf address** and **Close the app**. Logins, drawings and settings are kept, like in a browser.
+
+If a smartboard is managed by your school's IT and blocks installing apps, use **Add to Home screen** in Chrome
+instead: it gives an icon too, but opens in Chrome.
 
 **The toolbar**
 
@@ -738,17 +794,21 @@ Answers are only sent to people who logged in with the teacher password.
 
 When the app is improved here on GitHub, a new version is built automatically.
 
-**Option A (Container Manager):**
+**Option A (Container Manager):** automatic every night, if you did [Step 5](#step-5-let-it-update-itself-every-night).
+To update straight away, select the **Update Academy Bookshelf** task in **Task Scheduler** and click **Run**. Or by hand:
 
 1. Open **Container Manager > Project**, select **academy-bookshelf**, and click **Stop**.
 2. Open **Image**, select `ghcr.io/moseseng002-lgtm/academy-bookshelf`, and click **Delete**.
 3. Go back to **Project**, select **academy-bookshelf**, and choose **Action > Build**.
    It downloads the newest version and starts it again.
 
-**Options B and C (Node.js on the NAS, or a Windows PC):** download
+**Options B and C (Node.js on the NAS, or the Windows app):** automatic. Each time it starts, it checks for a new
+version and updates itself, keeping your `settings.json`. On the PC, close the black window and start **Academy Bookshelf**
+again. On the NAS, restart the NAS. (Copies from before the Windows app: download
 [academy-bookshelf.zip](https://github.com/moseseng002-lgtm/academy-bookshelf/releases/latest/download/academy-bookshelf.zip)
-again. Stop the app (on the PC, close the black window), copy the new files over the old ones **but keep your `settings.json`**, and start it again
-(on the PC, double-click start-bookshelf.bat. On the NAS, restart the NAS).
+once, copy the new files over the old ones **but keep your `settings.json`**, and from then on start **Academy Bookshelf**.)
+
+**The Android app on the smartboards:** nothing to do. It always shows the bookshelf's newest version.
 
 **Option D (online server):** open **Cloud Shell** on the Oracle page, connect to the server as in step 4 (the `ssh` line), and paste:
 
@@ -846,7 +906,10 @@ The app is deliberately small, with no build step:
 | `test/` | Server tests (`npm test`). |
 | `Dockerfile`, `docker-compose.yml` | The container recipe and the NAS settings. |
 | `online/` | Settings for an online server: the app behind [Caddy](https://caddyserver.com/), which adds https. |
-| `.github/workflows/docker.yml` | Tests the code and publishes the container image to GitHub Packages. |
+| `desktop/launcher.js` | The Windows app (`Academy Bookshelf.exe`): Node.js with this file built in. Checks for updates, makes `settings.json`, starts `server.js` and opens the browser. `tools/build-desktop.js` builds it; `tools/test-windows-app.ps1` checks it on Windows. |
+| `android/` | The Android app: a full-screen WebView onto the bookshelf (`MainActivity.java`, no other packages). Build with `gradle -p android assembleRelease`. |
+| `public/get-app.html`, `apps/` | The **Get the app** page; the release build puts `academy-bookshelf.apk` in `apps/`. |
+| `.github/workflows/docker.yml` | Tests the code, builds the Android and Windows apps (and starts the Windows app on Windows), and publishes the container image and the `latest` release. |
 
 Run it on your own computer (needs [Node.js](https://nodejs.org/) 20 or newer):
 
@@ -861,8 +924,14 @@ It reads books from `sample-library/` unless you set `LIBRARY_DIR` to another fo
 Settings (environment variables): `TEACHER_PASSWORD`, `STUDENT_PASSWORD`, `SESSION_SECRET`, `SITE_NAME`,
 `LIBRARY_DIR`, `PORT` (default 3000), `SESSION_DAYS` (default 30), `TRUST_PROXY` (behind a reverse proxy: the number of proxies, for example `1`; login cookies are then marked Secure on https).
 The same settings can go in a `settings.json` file next to `server.js` (see `settings.example.json`); environment variables win.
-`start-bookshelf.bat` (Windows) and `start-bookshelf.sh` (NAS Task Scheduler) start it without Docker. The workflow also publishes
-`academy-bookshelf.zip` (app with its packages included) as the `latest` GitHub release.
+`start-bookshelf.sh` (NAS Task Scheduler) and the Windows app start it without Docker (`start-bookshelf.bat` is the
+older Windows starter, which needs Node.js). The workflow also publishes `academy-bookshelf.zip` (app with its packages and
+the Windows app included, plus a `version.json` the updater compares) and `academy-bookshelf.apk` as the `latest` GitHub release.
+
+**Android app signing.** Without secrets, each build is signed with a new test key, so installing a newer app over an
+older one fails until the old one is uninstalled (the app rarely changes, so this seldom matters). To sign every build
+with one key, make one (`keytool -genkeypair -keystore bookshelf.keystore -alias bookshelf -keyalg RSA -validity 10000`)
+and add two repository secrets: `ANDROID_KEYSTORE_BASE64` (the file, base64) and `ANDROID_KEYSTORE_PASSWORD`.
 
 **Ideas for later:** teacher and student accounts, voice recording to compare with the track, checking students'
 answers, and saving drawings, notes and bookmarks on the NAS so they follow the teacher between rooms.

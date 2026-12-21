@@ -556,6 +556,7 @@ function pageMenu(data) {
     ...classToolItems(),
     'sep',
     ...teacherMenuItems(),
+    { label: 'Get the app', icon: 'download', href: '/get-app' },
     { label: 'Log out', icon: 'logout', onClick: logout },
   ]);
 }

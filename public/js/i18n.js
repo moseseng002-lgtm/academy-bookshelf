@@ -28,7 +28,7 @@
     'Books': '책', 'Videos': '영상', 'Audio': '오디오', 'Teacher resources': '교사 자료', 'Menu': '메뉴',
     'English': '영어', 'Korean': '한국어', 'English side': '영어', 'Korean side': '한국어',
     'Add a book': '책 추가', 'Manage books': '책 관리', 'Class tools': '수업 도구', 'Log out': '로그아웃',
-    'Student link': '학생용 링크', 'Teacher log in': '교사 로그인', 'Copy link': '링크 복사', 'Copied': '복사됨',
+    'Student link': '학생용 링크', 'Get the app': '앱 설치', 'Get the app for this smartboard': '이 전자칠판에 앱 설치', 'Download the app': '앱 다운로드', 'Connect the app': '앱 연결', 'Back to the bookshelf': '책장으로 돌아가기', 'Teacher log in': '교사 로그인', 'Copy link': '링크 복사', 'Copied': '복사됨',
     'Make a new link': '새 링크 만들기', 'Turn off': '끄기', 'Turn on': '켜기',
     'This page was opened as “localhost”, which phones cannot open. Open the bookshelf at this computer’s network address instead.': '이 페이지는 “localhost”로 열려 있어 휴대폰에서는 열 수 없습니다. 이 컴퓨터의 네트워크 주소로 책장을 여세요.',
     'This student link no longer works. Ask your teacher for the new link.': '이 학생용 링크는 더 이상 사용할 수 없습니다. 선생님께 새 링크를 받으세요.',

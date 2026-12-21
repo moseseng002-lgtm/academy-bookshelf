@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Get the app</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <meta name="theme-color" content="#e2552f">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/seasons.css">
+  <script>try{var d=document.documentElement;d.dataset.theme=localStorage.getItem('theme')||'light';d.dataset.size=localStorage.getItem('book-size')||'normal'}catch(e){}</script>
+  <script src="/js/seasons.js"></script>
+  <style>
+    .getapp-card { width: min(640px, 100%); text-align: left; }
+    .getapp-card h1 { text-align: center; }
+    .getapp-card > p.lead { text-align: center; }
+    .getapp-icon { display: block; width: 96px; height: 96px; margin: 0 auto 14px; border-radius: 22px; }
+    .getapp-card h2 { font-size: 20px; margin: 28px 0 10px; }
+    .getapp-card ol { margin: 0; padding-left: 1.4em; line-height: 1.6; }
+    .getapp-card ol li { margin-bottom: 12px; }
+    .getapp-card .btn { display: inline-flex; width: auto; margin: 8px 0 0; font-size: 18px; padding: 12px 20px; gap: 8px; align-items: center; text-decoration: none; }
+    .getapp-address { font-size: 26px; font-weight: 700; letter-spacing: .01em; padding: 10px 14px; margin-top: 6px; background: var(--accent-soft); color: var(--accent-soft-fg); border-radius: 12px; display: inline-block; word-break: break-all; }
+    .getapp-card .hint { color: var(--muted); font-size: 15px; }
+    .getapp-back { display: block; text-align: center; margin-top: 26px; }
+  </style>
+</head>
+<body class="login-page">
+  <main class="login-card getapp-card">
+    <img class="getapp-icon" src="/icons/icon-192.png" alt="">
+    <h1>Get the app</h1>
+    <p class="lead">Put the bookshelf on this smartboard as an app. It opens full screen from its own icon.</p>
+
+    <h2>Android smartboards (Nexo and others)</h2>
+    <ol>
+      <li>
+        Download the app.<br>
+        <a class="btn" id="apkBtn" href="/apps/academy-bookshelf.apk" download>⬇ <span>Download the app</span></a>
+        <div class="hint" id="apkHint"></div>
+      </li>
+      <li>Open the downloaded file (tap the download message, or open <b>Files &gt; Downloads</b>) and tap <b>Install</b>.
+        If the smartboard asks, allow this browser to install apps, then go back and tap <b>Install</b> again.</li>
+      <li>
+        Connect the app to this bookshelf.<br>
+        <a class="btn" id="connectBtn" href="#">🔗 <span>Connect the app</span></a>
+        <div class="hint">If that button does nothing, open the app and type this address:</div>
+        <div class="getapp-address" id="address"></div>
+      </li>
+    </ol>
+    <p class="hint">You install the app once. When the bookshelf gets a new version, the app shows it by itself.</p>
+
+    <h2>Without installing</h2>
+    <p>In Chrome, open the menu (⋮) and tap <b>Add to Home screen</b>. You get a bookshelf icon that opens this page.</p>
+
+    <a class="getapp-back" href="/">Back to the bookshelf</a>
+  </main>
+  <script src="/js/i18n.js"></script>
+  <script>
+    (function () {
+      var origin = location.origin;
+      document.getElementById('address').textContent = origin;
+      document.getElementById('connectBtn').href = 'academybookshelf://connect?server=' + encodeURIComponent(origin);
+      fetch('/api/apps').then(function (r) { return r.json(); }).then(function (apps) {
+        var btn = document.getElementById('apkBtn');
+        if (apps.android) return;
+        if (apps.androidOnline) {
+          btn.href = apps.androidOnline;
+          document.getElementById('apkHint').textContent = 'This downloads the app from the internet, because this bookshelf does not have its own copy yet.';
+        } else {
+          btn.removeAttribute('href');
+          document.getElementById('apkHint').textContent = 'The app is not available on this bookshelf yet.';
+        }
+      }).catch(function () {});
+    })();
+  </script>
+</body>
+</html>
